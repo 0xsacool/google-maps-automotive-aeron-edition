@@ -564,35 +564,34 @@ final class MapChip {
     }
 
     /**
-     * The pill: the speed (bold) and "km/h" (or "mph", as Maps), a divider, then the battery with the number inside; only the battery while
-     * the speed is unknown or in P. Maps' card colors, night or day, with a 1 dp edge; 44 dp high, with a soft shadow only on
- * top of Maps' content.
+     * The pill: the speed (bold) and "km/h" (or "mph", as Maps), then the AERON SOC ring with the number centered
+     * inside; only the SOC ring while the speed is unknown or in P. Maps' card colors, night or day, with a 1 dp edge;
+     * 48 dp high, with a soft shadow only on top of Maps' content.
      */
     static final class Chip extends View {
-        private static final int NIGHT_FILL = 0xF2131314, NIGHT_TEXT = 0xFFE3E3E3, NIGHT_UNIT = 0xFF9AA0A6, NIGHT_LINE = 0xFF444746;
+        private static final int NIGHT_FILL = 0xF2131314, NIGHT_TEXT = 0xFFF1F3F4, NIGHT_UNIT = 0xFF9AA0A6, NIGHT_LINE = 0xFF444746;
         private static final int DAY_FILL = 0xFFFFFFFF, DAY_TEXT = 0xFF1F1F1F, DAY_UNIT = 0xFF5F6368, DAY_LINE = 0xFFDADCE0;
         private String unit = "km/h";
-        private final Paint speedPaint = new Paint(Paint.ANTI_ALIAS_FLAG), unitPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
-                numberPaint = new Paint(Paint.ANTI_ALIAS_FLAG), linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint speedPaint = new Paint(Paint.ANTI_ALIAS_FLAG), unitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final GradientDrawable pill = new GradientDrawable();
-        private final float height, pad, gap, lineMargin, lineWidth, lineHeight;
+        private final AeronBatteryUi.SocRing ring;
+        private final float height, pad, ringPad, gap, ringGap;
         private int speed = Integer.MIN_VALUE, percent = -1;
         private Boolean night;
-        private String speedText = "", batteryText = "";
-        private BatteryIcon.Battery battery;
+        private String speedText = "";
+        private boolean thai;
 
         Chip(Activity activity) {
             super(activity);
-            height = dp(44);
-            pad = dp(14);
+            height = dp(AeronBatteryUi.CHIP_HEIGHT_DP);
+            pad = dp(16);
             gap = dp(4);
-            lineMargin = dp(11);
-            lineWidth = Math.max(1, dp(1.5f));
-            lineHeight = dp(22);
+            ringGap = dp(12);
+            ring = new AeronBatteryUi.SocRing(dp(AeronBatteryUi.RING_DIAMETER_DP), sp(16f));
+            ringPad = Math.max(0f, (height - ring.diameter()) / 2f);
             speedPaint.setTypeface(Typeface.DEFAULT_BOLD);
-            speedPaint.setTextSize(sp(26));
-            unitPaint.setTextSize(sp(14));
-            numberPaint.setTextSize(sp(21));
+            speedPaint.setTextSize(sp(24));
+            unitPaint.setTextSize(sp(13));
             pill.setCornerRadius(height / 2f);
             setBackground(pill);
             setElevation(dp(3));
@@ -612,13 +611,13 @@ final class MapChip {
         void set(int now, int level, boolean isNight, MapsUnits.Shown units) {
             boolean colors = night == null || night != isNight;
             boolean newUnit = !unit.equals(units.miles ? "mph" : "km/h");
-            if (now == speed && level == percent && !colors && !newUnit) return;
-            // The width changes only when the speed appears or goes (P, or no reading); digits and levels keep it.
-            boolean resize = (now < 0) != (speed < 0) || speed == Integer.MIN_VALUE || level != percent || newUnit;
+            if (now == speed && level == percent && !colors && !newUnit && thai == units.thai) return;
+            thai = units.thai;
+            // The width changes only when the speed appears or goes (P, or no reading) or the unit changes; the ring diameter is fixed.
+            boolean resize = (now < 0) != (speed < 0) || speed == Integer.MIN_VALUE || newUnit;
             if (newUnit) unit = units.miles ? "mph" : "km/h";
-            if (level != percent) {
-                battery = new BatteryIcon.Battery(level);
-                batteryText = level + "%";
+            if (level != percent || colors) {
+                ring.set(level, isNight);
                 percent = level;
             }
             speed = now;
@@ -629,15 +628,9 @@ final class MapChip {
                 // A thin edge in Maps' line color: under Maps' cards the pill has no shadow to set it off a light map.
                 pill.setStroke(Math.max(1, dp(1)), isNight ? NIGHT_LINE : DAY_LINE);
                 speedPaint.setColor(isNight ? NIGHT_TEXT : DAY_TEXT);
-                numberPaint.setColor(isNight ? NIGHT_TEXT : DAY_TEXT);
                 unitPaint.setColor(isNight ? NIGHT_UNIT : DAY_UNIT);
-                linePaint.setColor(isNight ? NIGHT_LINE : DAY_LINE);
             }
-            boolean thai = units.thai;
-            setContentDescription(now >= 0
-                    ? (thai ? "ความเร็ว " + now + " " + units.speed + " แบต " + level + "%"
-                    : "Speed " + now + " " + units.speed + ", battery " + level + "%")
-                    : (thai ? "แบต " + level + "%" : "Battery " + level + "%"));
+            setContentDescription(AeronBatteryUi.chipContentDescription(now, level, units));
             if (resize) requestLayout();
             invalidate();
         }
@@ -648,18 +641,17 @@ final class MapChip {
             return Math.max(speedPaint.measureText(speedText), speedPaint.measureText("000"));
         }
 
-        private float batteryWidth() {
-            return battery != null ? battery.getSize(numberPaint, batteryText, 0, batteryText.length(), null) : 0;
-        }
-
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             setMeasuredDimension(width(speed >= 0), (int) Math.ceil(height));
         }
 
         private int width(boolean withSpeed) {
-            float width = pad + batteryWidth() + pad;
-            if (withSpeed) width += speedWidth() + gap + unitPaint.measureText(unit) + 2 * lineMargin + lineWidth;
+            float width = ringPad + ring.diameter() + ringPad;
+            if (withSpeed) {
+                width = pad + speedWidth() + gap + unitPaint.measureText(unit)
+                        + ringGap + ring.diameter() + ringPad;
+            }
             return (int) Math.ceil(width);
         }
 
@@ -670,20 +662,20 @@ final class MapChip {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float x = pad;
+            float x;
             if (speed >= 0) {
+                x = pad;
                 float baseline = height / 2f - (speedPaint.ascent() + speedPaint.descent()) / 2f;
                 float room = speedWidth();
                 canvas.drawText(speedText, x + room - speedPaint.measureText(speedText), baseline, speedPaint);
                 x += room + gap;
                 canvas.drawText(unit, x, baseline, unitPaint);
-                x += unitPaint.measureText(unit) + lineMargin;
-                canvas.drawRect(x, (height - lineHeight) / 2f, x + lineWidth, (height + lineHeight) / 2f, linePaint);
-                x += lineWidth + lineMargin;
+                x += unitPaint.measureText(unit) + ringGap;
+            } else {
+                x = ringPad;
             }
-            if (battery != null) {
-                float y = height / 2f - (numberPaint.ascent() + numberPaint.descent()) / 2f;
-                battery.draw(canvas, batteryText, 0, batteryText.length(), x, 0, Math.round(y), (int) height, numberPaint);
+            if (percent >= 0) {
+                ring.draw(canvas, x, ringPad);
             }
         }
     }

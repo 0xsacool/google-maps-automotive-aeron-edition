@@ -176,6 +176,11 @@ final class TripCardBar extends Drawable {
             edges[0] = Math.min(edges[0], rect.left + view.getPaddingLeft());
             edges[1] = Math.max(edges[1], rect.left + view.getWidth() - view.getPaddingRight());
             edges[2] = Math.max(edges[2], bottom);
+        } else if (view instanceof AeronBatteryUi.ArrivalColumnView) {
+            int bottom = top(column, view) + view.getHeight();
+            edges[0] = Math.min(edges[0], rect.left + view.getPaddingLeft());
+            edges[1] = Math.max(edges[1], rect.left + view.getWidth() - view.getPaddingRight());
+            edges[2] = Math.max(edges[2], bottom);
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) text(column, group.getChildAt(i), edges);

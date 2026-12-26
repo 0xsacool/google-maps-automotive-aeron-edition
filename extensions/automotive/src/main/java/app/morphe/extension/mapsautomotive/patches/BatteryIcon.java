@@ -130,9 +130,10 @@ public final class BatteryIcon {
         }
     }
 
-    /** Injection point: start of MapsActivity's onCreate; the speed and battery on the map follow Maps' screens from then. */
+    /** Injection point: start of MapsActivity's onCreate; the speed and battery on the map and AERON guidance card follow Maps' screens from then. */
     public static void install(Activity activity) {
         MapChip.install(activity);
+        AeronNavCard.install(activity);
     }
 
     /** Whether the speed and battery on the map are switched on in the dialog (on by default; off when unreadable). */
@@ -558,7 +559,8 @@ public final class BatteryIcon {
                 .put("unread", unread)
                 .put("last_unread", unreadText != null ? unreadText : JSONObject.NULL)
                 .put("unknown", unknown)
-                .put("map", map);
+                .put("map", map)
+                .put("nav_card", AeronNavCard.report());
     }
 
     /**
