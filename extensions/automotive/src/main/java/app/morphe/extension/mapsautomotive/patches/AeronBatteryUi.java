@@ -257,16 +257,16 @@ final class AeronBatteryUi {
 
         ArrivalColumnView(Context context) {
             super(context);
-            normalMinWidthPx = dp(84);
-            compactMinWidthPx = dp(68);
-            horizontalPadPx = dp(10);
-            verticalPadPx = dp(4);
-            pinHeightPx = dp(22);
+            normalMinWidthPx = dp(78);
+            compactMinWidthPx = dp(64);
+            horizontalPadPx = dp(8);
+            verticalPadPx = dp(3);
+            pinHeightPx = dp(21);
             iconTextGapPx = dp(4);
-            normalTextSizePx = sp(28);
-            compactTextSizePx = sp(23);
+            normalTextSizePx = sp(26);
+            compactTextSizePx = sp(22);
             dividerWidthPx = Math.max(1f, dp(1));
-            dividerInsetPx = dp(8);
+            dividerInsetPx = dp(6);
 
             pinPaint.setStyle(Paint.Style.FILL);
             pinPath.setFillType(Path.FillType.EVEN_ODD);
@@ -308,7 +308,7 @@ final class AeronBatteryUi {
             return cachedDesiredWidth;
         }
 
-        /** Measure a candidate without changing visibility or requesting layout. */
+        /** Measures candidate width without changing visibility or requesting layout. */
         int predictedWidthPx(int nextLevel, boolean isCompact) {
             if (nextLevel == UNKNOWN_LEVEL) return 0;
             if (measuredWidth >= 0 && measuredLevel == nextLevel && measuredCompact == isCompact) {

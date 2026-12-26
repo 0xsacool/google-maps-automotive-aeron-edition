@@ -30,23 +30,28 @@ import java.util.Map;
  * Verified against Google Maps Automotive 26.11.300005.E (1068917791), where {@code Lisp.a()} builds the
  * multi-row guidance card programmatically inside {@code status_card_view} → {@code status_panel_visible_content}:
  * <ul>
- * <li>A vertical {@code LinearLayout} column holds the top content block above {@code guided_navigation_action_bar};</li>
+ * <li>A vertical {@code LinearLayout} column holds the top content block ({@code Lmaj} → {@code FrameLayout}) above
+ * {@code guided_navigation_action_bar};</li>
  * <li>Inside that top content block, a {@code FrameLayout} ({@code contentFrame}) holds a vertical {@code LinearLayout}
- * ({@code textColumn}) whose first child is the ETA row and whose second child ({@code Liss.d()}) is the horizontal
- * distance / arrival-time / inline-battery row;</li>
- * <li>Child 3 of {@code Liss.d()} is the inline battery {@code LinearLayout} containing the bullet separator
+ * ({@code textColumn}) whose child 0 is the horizontal ETA + route-icons ({@code Lmkt}) row and whose child 1
+ * ({@code Liss.d()}) is {@code Lfjf} (a horizontal custom {@link ViewGroup}, NOT a {@link LinearLayout}) containing
+ * distance, arrival time, {@code Lmak}, and the inline battery group;</li>
+ * <li>Child 3 of {@code Liss.d()} is the horizontal inline battery {@code LinearLayout} containing the bullet separator
  * {@code TextView} and a {@code FrameLayout} wrapping {@code Lhfh}'s horizontal {@code LinearLayout[TextView, ImageView]}.</li>
  * </ul>
  * This controller never reparents any Maps Curio view (preserving Curio's child-index bindings) and never mutates
  * Maps' own visibility flag on the inline battery group (so Maps' live EV/non-EV and unknown-battery updates continue
- * driving state cleanly). Instead, when a valid arrival percentage is present in multi-row guidance mode:
+ * driving state cleanly). Instead, when a valid arrival percentage is present and fits cleanly alongside ETA/distance:
  * <ol>
- * <li>Appends {@link AeronBatteryUi.ArrivalColumnView} at the end of {@code contentFrame} (start-aligned);</li>
+ * <li>Appends {@link AeronBatteryUi.ArrivalColumnView} at the end of {@code contentFrame} (start-aligned, matching
+ * {@code textColumn}'s vertical margins);</li>
  * <li>Offsets {@code textColumn}'s start margin by the column width + gap so ETA/distance/time lay out in the right pane;</li>
- * <li>Collapses the inline battery block to 0×0 with {@code alpha = 0f} so no duplicate badge or trailing dot shows.</li>
+ * <li>Collapses the inline battery block to 0×0 with {@code alpha = 0f} and hides it from TalkBack so no duplicate badge
+ * or trailing dot shows.</li>
  * </ol>
- * When the arrival level is unknown (e.g. {@code -2,147,483,648%}), non-EV, single-row compact mode, or disabled,
- * the column hides ({@link View#GONE}) and all Maps views are restored to their original layout params and alpha.
+ * When the arrival level is unknown (e.g. {@code -2,147,483,648%}), non-EV, single-row compact mode, disabled, or
+ * lacking horizontal room even in compact mode, the column hides ({@link View#GONE}) and all Maps views are restored
+ * cleanly to their native layout params, alpha, and accessibility state.
  */
 final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
     private static final String TAG = "MorpheBatteryIcon";
@@ -58,8 +63,8 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     static final String ID_ACTION_BAR = "guided_navigation_action_bar";
     static final String ID_SINGLE_ROW = "status_panel_single_row_center_view";
 
-    /** Card widths below this threshold (e.g. 40% split-screen) use the compact left column width. */
-    private static final float COMPACT_CARD_DP = 360f;
+    /** Inner contentFrame widths below this threshold (e.g. split-screen) default to the compact left column width. */
+    private static final float COMPACT_FRAME_DP = 300f;
     private static final float GAP_NORMAL_DP = 12f, GAP_COMPACT_DP = 8f;
 
     private static final String STATE_IDLE = "idle", STATE_SHOWN = "shown", STATE_UNKNOWN = "unknown",
@@ -70,6 +75,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private static volatile int lastLevel = AeronBatteryUi.UNKNOWN_LEVEL;
     private static volatile int shownCount;
     private static volatile boolean failed;
+    private static volatile int lastFrameW, lastAvailW, lastNativeW, lastShiftW;
 
     private final Activity activity;
     private final View decor;
@@ -94,16 +100,16 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private int baseMarginStart;
     private int appliedMarginStart;
     private ViewGroup.MarginLayoutParams shiftedParams;
-    /** Saved layout/a11y state of {@code boundInlineBattery} while collapsed to 0x0. */
+    /** Saved layout/a11y/alpha state of {@code boundInlineBattery} while collapsed to 0x0. */
     private boolean inlineCollapsed;
     private int savedInlineW = ViewGroup.LayoutParams.WRAP_CONTENT;
     private int savedInlineH = ViewGroup.LayoutParams.WRAP_CONTENT;
     private int savedInlineMarginStart;
     private int savedInlineMarginEnd;
     private int savedInlineA11y = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
-    private float savedInlineAlpha;
+    private float savedInlineAlpha = 1f;
     private ViewGroup.LayoutParams collapsedParams;
-    /** Cached raw CharSequence reference from {@code boundPercentView} to avoid per-frame allocations at 60fps. */
+    /** Cached immutable CharSequence reference from {@code boundPercentView} to avoid per-frame allocations at 60fps. */
     private CharSequence lastRawText;
     private int lastParsedLevel = AeronBatteryUi.UNKNOWN_LEVEL;
 
@@ -179,7 +185,6 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             observer.removeOnGlobalLayoutListener(this);
             observer.removeOnPreDrawListener(this);
         }
-        // Remove only our own view; do not retain native views or mutate a different window.
         try {
             restore();
             AeronBatteryUi.ArrivalColumnView col = boundColumnView.get();
@@ -223,19 +228,18 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             state = STATE_OFF;
             return mutated;
         }
+        View card = boundCard.get();
         FrameLayout frame = boundFrame.get();
         LinearLayout textCol = boundTextColumn.get();
         LinearLayout inlineBat = boundInlineBattery.get();
         TextView percentView = boundPercentView.get();
 
-        View card = boundCard.get();
         boolean stale = card == null || frame == null || textCol == null || inlineBat == null || percentView == null
                 || !frame.isAttachedToWindow() || frame.getRootView() != decor || !frame.isShown()
                 || !holds(card, frame) || textCol.getParent() != frame
                 || !holds(textCol, inlineBat) || !holds(inlineBat, percentView)
                 || !inlineBat.isAttachedToWindow() || !percentView.isAttachedToWindow();
         if (stale) {
-            // Also notice INVISIBLE -> VISIBLE transitions on a previously seen card without full decor scans.
             View prevCard = boundCard.get();
             if (!search && prevCard != null && prevCard.isAttachedToWindow() && prevCard.isShown()) {
                 search = true;
@@ -266,7 +270,6 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         int level = AeronBatteryUi.UNKNOWN_LEVEL;
         if (mapsShowsBattery) {
             CharSequence raw = percentView.getText();
-            // Only immutable character content is safe to cache by object identity.
             if (raw != null && raw == lastRawText
                     && (raw instanceof String || raw instanceof SpannedString || raw instanceof SpannableString)) {
                 level = lastParsedLevel;
@@ -289,30 +292,43 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             return mutated;
         }
 
+        ViewGroup.LayoutParams rawParams = textCol.getLayoutParams();
+        if (!(rawParams instanceof ViewGroup.MarginLayoutParams)) {
+            state = STATE_UNMATCHED;
+            return restore();
+        }
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawParams;
+
         boolean mutated = false;
         AeronBatteryUi.ArrivalColumnView existingCol = boundColumnView.get();
         AeronBatteryUi.ArrivalColumnView colView = ensureColumnView(frame);
         if (existingCol != colView) mutated = true;
 
-        boolean compact = frame.getWidth() > 0 && frame.getWidth() < Math.round(COMPACT_CARD_DP * dp);
-        int gapPx = Math.round((compact ? GAP_COMPACT_DP : GAP_NORMAL_DP) * dp);
-        int targetShift = colView.predictedWidthPx(level, compact) + gapPx;
-        // Never steal space from Maps' ETA, distance or arrival time. If content cannot fit,
-        // keep Maps' own inline battery (including narrow panes or larger Thai/system text).
+        int frameW = frame.getWidth();
+        int nativeStart = (hasBaseMarginStart && shiftedParams == mlp
+                && mlp.getMarginStart() == appliedMarginStart) ? baseMarginStart : mlp.getMarginStart();
+        int available = frameW - frame.getPaddingLeft() - frame.getPaddingRight()
+                - Math.max(0, nativeStart) - Math.max(0, mlp.getMarginEnd());
         if (widthDirty) {
             nativeWidth = requiredWidth(textCol, inlineBat, false);
             widthDirty = false;
         }
-        ViewGroup.LayoutParams rawParams = textCol.getLayoutParams();
-        if (!(rawParams instanceof ViewGroup.MarginLayoutParams)) {
-            state = STATE_UNMATCHED;
-            return restore() || mutated;
+
+        // Prefer normal column width on fullscreen cards; automatically step down to compact before falling back to Maps' inline badge.
+        boolean compact = frameW > 0 && frameW < Math.round(COMPACT_FRAME_DP * dp);
+        int gapPx = Math.round((compact ? GAP_COMPACT_DP : GAP_NORMAL_DP) * dp);
+        int targetShift = colView.predictedWidthPx(level, compact) + gapPx;
+        if (!compact && available > 0 && nativeWidth > available - targetShift) {
+            compact = true;
+            gapPx = Math.round(GAP_COMPACT_DP * dp);
+            targetShift = colView.predictedWidthPx(level, true) + gapPx;
         }
-        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawParams;
-        int nativeStart = (hasBaseMarginStart && shiftedParams == mlp
-                && mlp.getMarginStart() == appliedMarginStart) ? baseMarginStart : mlp.getMarginStart();
-        int available = frame.getWidth() - frame.getPaddingLeft() - frame.getPaddingRight()
-                - Math.max(0, nativeStart) - Math.max(0, mlp.getMarginEnd());
+
+        lastFrameW = frameW;
+        lastAvailW = available;
+        lastNativeW = nativeWidth;
+        lastShiftW = targetShift;
+
         if (available <= 0 || nativeWidth > available - targetShift) {
             state = STATE_NO_ROOM;
             return restore() || mutated;
@@ -323,13 +339,8 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         boolean isThai = UiDensityPatch.isThai(activity);
         if (colView.setArrivalLevel(level, isNight, isThai)) mutated = true;
 
-        // Match textCol height so the vertical divider spans the full text block even in WRAP_CONTENT FrameLayouts.
-        int textH = textCol.getHeight();
-        if (textH > 0 && colView.getMinimumHeight() != textH) {
-            colView.setMinimumHeight(textH);
-            mutated = true;
-        }
-
+        // Align ArrivalColumnView vertically with textCol's margins and height so the divider matches the two text rows.
+        if (syncColumnVerticalBounds(colView, textCol, mlp)) mutated = true;
         if (collapseInline(inlineBat)) mutated = true;
         if (applyTextColumnShift(textCol, targetShift)) mutated = true;
 
@@ -337,6 +348,29 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         state = STATE_SHOWN;
         lastLevel = level;
         return mutated;
+    }
+
+    private boolean syncColumnVerticalBounds(
+            AeronBatteryUi.ArrivalColumnView colView,
+            LinearLayout textCol,
+            ViewGroup.MarginLayoutParams textMlp) {
+        boolean changed = false;
+        int textH = textCol.getHeight();
+        if (textH > 0 && colView.getMinimumHeight() != textH) {
+            colView.setMinimumHeight(textH);
+            changed = true;
+        }
+        ViewGroup.LayoutParams raw = colView.getLayoutParams();
+        if (raw instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) raw;
+            if (flp.topMargin != textMlp.topMargin || flp.bottomMargin != textMlp.bottomMargin) {
+                flp.topMargin = textMlp.topMargin;
+                flp.bottomMargin = textMlp.bottomMargin;
+                colView.setLayoutParams(flp);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /** Locates the verified multi-row guidance card hierarchy inside {@code status_card_view}. */
@@ -368,7 +402,6 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             state = STATE_UNMATCHED;
             return false;
         }
-        // Scan all header children before actionBar (matching TripCardBar) so extra guidance banners don't break lookup.
         Slot slot = null;
         for (int i = 0; i < column.getChildCount(); i++) {
             View child = column.getChildAt(i);
@@ -387,14 +420,16 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         boundInlineBattery = new WeakReference<>(slot.inlineBattery);
         boundPercentView = new WeakReference<>(slot.percentView);
         hasBaseMarginStart = false;
+        shiftedParams = null;
         inlineCollapsed = false;
+        collapsedParams = null;
         lastRawText = null;
         lastParsedLevel = AeronBatteryUi.UNKNOWN_LEVEL;
         widthDirty = true;
         return true;
     }
 
-    private static final class Slot {
+    static final class Slot {
         final FrameLayout contentFrame;
         final LinearLayout textColumn;
         final LinearLayout inlineBattery;
@@ -408,14 +443,16 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         }
     }
 
-    /** Matches {@code Lisp.a()} + {@code Liss.d()} + {@code Lhfh.a()} structurally without guessing extra IDs. */
-    private static Slot findBatterySlot(ViewGroup root) {
+    /**
+     * Matches {@code Lisp.a()} + {@code Liss.d()} + {@code Lhfh.a()} structurally without guessing extra IDs.
+     * Note: {@code Liss.d()} produces {@code Lfjf}, which extends {@link ViewGroup} directly (NOT {@link LinearLayout}).
+     */
+    static Slot findBatterySlot(ViewGroup root) {
         if (root instanceof FrameLayout && root.getChildCount() >= 1) {
             View first = root.getChildAt(0);
             if (first instanceof LinearLayout && ((LinearLayout) first).getOrientation() == LinearLayout.VERTICAL) {
                 LinearLayout textCol = (LinearLayout) first;
-                if (textCol.getChildCount() >= 2 && textCol.getChildAt(1) instanceof LinearLayout
-                        && ((LinearLayout) textCol.getChildAt(1)).getOrientation() == LinearLayout.HORIZONTAL) {
+                if (textCol.getChildCount() >= 2 && textCol.getChildAt(1) instanceof ViewGroup) {
                     ViewGroup detailRow = (ViewGroup) textCol.getChildAt(1);
                     // Liss.d() places inline battery at child index 3; fall back to scanning LinearLayout siblings if shifted.
                     Slot matched = matchInlineInRow((FrameLayout) root, textCol, detailRow, 3);
@@ -448,7 +485,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     }
 
     /** Extracts {@code Lhfh}'s percentage {@code TextView} from {@code Liss.d()}'s inline battery container. */
-    private static TextView extractHfhPercentView(LinearLayout inlineBat) {
+    static TextView extractHfhPercentView(LinearLayout inlineBat) {
         if (inlineBat.getOrientation() != LinearLayout.HORIZONTAL || inlineBat.getChildCount() < 2) return null;
         if (!(inlineBat.getChildAt(0) instanceof TextView)) return null;
         if (!(inlineBat.getChildAt(1) instanceof FrameLayout)) return null;
@@ -460,8 +497,10 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         return (TextView) hfhRow.getChildAt(0);
     }
 
-    /** Conservative natural width of native content, excluding the battery row we replace.
-     * Use original text rather than already constrained measured widths; compute after layout.
+    /**
+     * Conservative natural width of Maps' native ETA/distance/time content inside {@code textCol}, excluding the
+     * inline battery group being replaced. Treats Maps' horizontal custom {@link ViewGroup}s ({@code Lfjf},
+     * {@code Lmak}, {@code Lmkt}/{@code Lfjl}) as horizontal rows rather than vertical stacks.
      */
     private static int requiredWidth(View view, View excluded, boolean includeFixed) {
         if (view == excluded || view.getVisibility() == View.GONE) return 0;
@@ -469,31 +508,32 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         if (view instanceof TextView) {
             TextView text = (TextView) view;
             CharSequence value = text.getText();
-            if (value != null) content = (int) Math.ceil(Layout.getDesiredWidth(value, text.getPaint()));
-            content += text.getCompoundPaddingLeft() + text.getCompoundPaddingRight();
+            if (value != null && value.length() > 0) {
+                content = (int) Math.ceil(Layout.getDesiredWidth(value, text.getPaint()));
+                content += text.getCompoundPaddingLeft() + text.getCompoundPaddingRight();
+            }
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            boolean horizontal = group instanceof LinearLayout
-                    && ((LinearLayout) group).getOrientation() == LinearLayout.HORIZONTAL;
+            boolean horizontal = !(group instanceof FrameLayout)
+                    && (!(group instanceof LinearLayout) || ((LinearLayout) group).getOrientation() == LinearLayout.HORIZONTAL);
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = group.getChildAt(i);
                 if (child == excluded || child.getVisibility() == View.GONE) continue;
                 int width = requiredWidth(child, excluded, true);
+                if (width <= 0) continue;
                 if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
                     width += Math.max(0, lp.getMarginStart()) + Math.max(0, lp.getMarginEnd());
                 }
                 content = horizontal ? content + width : Math.max(content, width);
             }
-            content += view.getPaddingLeft() + view.getPaddingRight();
+            if (content > 0) content += view.getPaddingLeft() + view.getPaddingRight();
         } else {
             content = view.getMeasuredWidth();
         }
         ViewGroup.LayoutParams lp = view.getLayoutParams();
-        // A fixed child width is allocated by Maps even if less text is drawn. The root text
-        // column itself is measured within its frame, so do not count that frame's full width.
         if (includeFixed && lp != null && lp.width > 0) content = Math.max(content, lp.width);
-        return Math.max(content, view.getMinimumWidth());
+        return content > 0 ? Math.max(content, view.getMinimumWidth()) : 0;
     }
 
     private static boolean holds(View parent, View view) {
@@ -549,7 +589,6 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             savedInlineA11y = inlineBat.getImportantForAccessibility();
             inlineCollapsed = true;
         } else {
-            // If Maps updates these while our column is shown, retain its latest native values.
             if (inlineBat.getAlpha() != 0f) savedInlineAlpha = inlineBat.getAlpha();
             if (inlineBat.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
                 savedInlineA11y = inlineBat.getImportantForAccessibility();
@@ -594,7 +633,6 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         return false;
     }
 
-    // Restore only fields we still own; don't overwrite a value changed by Maps in the meantime.
     private boolean restoreCollapsedParams() {
         ViewGroup.LayoutParams lp = collapsedParams;
         if (lp == null) return false;
@@ -711,6 +749,10 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
                 .put("state", state)
                 .put("shown_count", shownCount)
                 .put("last_level", lvl != AeronBatteryUi.UNKNOWN_LEVEL ? lvl : JSONObject.NULL)
+                .put("frame_w", lastFrameW)
+                .put("avail_w", lastAvailW)
+                .put("native_w", lastNativeW)
+                .put("shift_w", lastShiftW)
                 .put("failed", failed);
     }
 }
