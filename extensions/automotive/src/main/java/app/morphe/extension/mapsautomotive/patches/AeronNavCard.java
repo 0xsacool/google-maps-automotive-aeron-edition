@@ -83,6 +83,8 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private final float dp;
     private final int cardId, contentId, actionBarId, singleRowId;
 
+    private AeronSmartCard smartCard;
+    private WeakReference<View> boundActions = new WeakReference<>(null);
     private boolean search = true;
     private boolean canceledPreDraw;
     private boolean closed;
@@ -187,6 +189,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             observer.removeOnPreDrawListener(this);
         }
         try {
+            releaseControls();
             restore();
             AeronBatteryUi.ArrivalColumnView col = boundColumnView.get();
             if (col != null && col.getParent() instanceof ViewGroup) {
@@ -208,6 +211,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         if (closed) return true;
         try {
             boolean mutated = sync();
+            if (syncControls()) mutated = true;
             if (mutated && !canceledPreDraw) {
                 canceledPreDraw = true;
                 return false;
@@ -220,6 +224,41 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             ReportLog.w(TAG, "AERON nav card disabled after error", error);
         }
         return true;
+    }
+
+    private void releaseControls() {
+        if (smartCard != null) {
+            smartCard.dispose();
+            smartCard = null;
+        }
+    }
+
+    private boolean syncControls() {
+        FrameLayout frame = boundFrame.get();
+        View card = boundCard.get();
+        View single = boundSingleRow.get();
+        View actions = boundActions.get();
+        boolean active = card != null && frame != null && frame.isAttachedToWindow()
+                && frame.isShown() && frame.getRootView() == decor && holds(card, frame)
+                && (single == null || !single.isShown() || single.getHeight() == 0)
+                && !STATE_OFF.equals(state) && !STATE_UNMATCHED.equals(state)
+                && boundTextColumn.get() != null && boundTextColumn.get().getParent() == frame;
+        if (active && actions != null && smartCard != null && smartCard.refresh(frame, actions)) {
+            return false;
+        }
+        boolean changed = smartCard != null;
+        releaseControls();
+        if (!active) return changed;
+        View content = card.findViewById(contentId);
+        if (content == null || !holds(content, frame)) return changed;
+        actions = content.findViewById(actionBarId);
+        if (actions == null || !actions.isShown()) return changed;
+        LinearLayout column = findCardColumn(content, actions);
+        if (column == null || !holds(column, frame)) return changed;
+        boundActions = new WeakReference<>(actions);
+        smartCard = AeronSmartCard.attach(frame, column, actions);
+        if (smartCard != null) smartCard.roundCorners(card);
+        return changed || smartCard != null;
     }
 
     /** Synchronizes the AERON arrival column; returns true if layout/visibility mutated and warrants a pre-draw re-layout. */
@@ -335,6 +374,12 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             return restore() || mutated;
         }
 
+        // Share spare space with the meter without reducing the measured room for the ETA.
+        int spare = available - targetShift - nativeWidth;
+        int extra = Math.min(Math.round(32 * dp), spare / 3);
+        targetShift += extra;
+        lastShiftW = targetShift;
+        colView.setExtraWidth(extra);
         colView.setCompact(compact);
         boolean isNight = night(activity);
         boolean isThai = UiDensityPatch.isThai(activity);
@@ -542,7 +587,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         return content > 0 ? Math.max(content, view.getMinimumWidth()) : 0;
     }
 
-    private static boolean holds(View parent, View view) {
+    static boolean holds(View parent, View view) {
         for (Object v = view; v instanceof View; v = ((View) v).getParent()) {
             if (v == parent) return true;
         }

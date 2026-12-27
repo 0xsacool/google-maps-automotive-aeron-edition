@@ -253,12 +253,12 @@ final class AeronBatteryUi {
             paint.getTextBounds(number, 0, number.length(), bounds);
             baseline = -(bounds.top + bounds.bottom) * .5f;
             paint.setTextSize(size * .68f);
-            groupWidth = size * .84f + numberWidth + paint.measureText("%");
+            groupWidth = size * .91f + numberWidth + paint.measureText("%");
         }
 
         void draw(Canvas canvas, float cx, float cy, float width, float height, float maxSize, boolean night) {
             if (level == UNKNOWN_LEVEL || width <= 0 || height <= 0) return;
-            float size = Math.min(maxSize, height / 1.22f);
+            float size = Math.min(maxSize, height / 1.29f);
             measure(size);
             if (groupWidth > width) {
                 size *= width / groupWidth;
@@ -269,8 +269,8 @@ final class AeronBatteryUi {
             float center = cy - .17f * size;
             int save = canvas.save();
             try {
-                canvas.translate(left, center - .44f * size);
-                canvas.scale(.029f * size, .029f * size);
+                canvas.translate(left, center - .47f * size);
+                canvas.scale(.0319f * size, .0319f * size);
                 paint.setColor(color);
                 canvas.drawPath(pin, paint);
                 paint.setColor(night || level >= YELLOW_MIN && level < GREEN_MIN ? 0xFF162729 : 0xFFFFFFFF);
@@ -283,7 +283,7 @@ final class AeronBatteryUi {
             } finally {
                 canvas.restoreToCount(save);
             }
-            float x = left + .84f * size;
+            float x = left + .91f * size;
             paint.setColor(level < 0 ? color : (night ? NIGHT_TEXT : DAY_TEXT));
             paint.setTextSize(size);
             canvas.drawText(number, x, center + baseline, paint);
@@ -360,6 +360,13 @@ final class AeronBatteryUi {
         private Boolean night;
         private boolean thai;
         private boolean compact;
+        private int extraWidth;
+
+        void setExtraWidth(int pixels) {
+            if (extraWidth == pixels) return;
+            extraWidth = pixels;
+            requestLayout();
+        }
         private boolean showDivider = true;
         private boolean dividerOnStart = true;
         private String label;
@@ -412,7 +419,7 @@ final class AeronBatteryUi {
         }
 
         int desiredWidthPx() {
-            return predictedWidthPx(level, compact);
+            return level == UNKNOWN_LEVEL ? 0 : predictedWidthPx(level, compact) + extraWidth;
         }
 
         int predictedWidthPx(int nextLevel, boolean isCompact) {
@@ -468,7 +475,7 @@ final class AeronBatteryUi {
             }
             int desiredW = desiredWidthPx();
             float baseSize = compact ? compactTextSizePx : normalTextSizePx;
-            int desiredH = (int) Math.ceil(2f * verticalPadPx + baseSize * 1.22f);
+            int desiredH = (int) Math.ceil(2f * verticalPadPx + baseSize * 1.29f);
             desiredH = Math.max(desiredH, getSuggestedMinimumHeight());
             setMeasuredDimension(resolveSize(desiredW, widthMeasureSpec), resolveSize(desiredH, heightMeasureSpec));
         }

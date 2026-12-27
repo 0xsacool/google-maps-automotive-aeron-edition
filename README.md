@@ -2,6 +2,14 @@
 
 Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
 
+## Smart Card · รุ่นทดลอง aeron.8
+
+[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.8/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.8.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.8)
+
+ขณะนำทาง การ์ดจะแสดงเวลาเดินทางที่เหลือ ระยะทาง เวลาถึง และแบตเตอรี่ที่คาดว่าจะเหลือเมื่อถึงปลายทาง แตะการ์ดหรือปัดขึ้นเพื่อเปิดเมนู ปัดลงเพื่อพับ เมนูจะพับเองหลังว่าง 8 วินาที
+
+Smart Card shows the remaining travel time, distance, arrival time and estimated charge. Tap or swipe up on the summary to reveal controls. Swipe down to collapse them, or wait 8 seconds.
+
 | Battery charge | Color |
 | --- | --- |
 | 75–100% | Green |
@@ -13,7 +21,7 @@ Get the Morphe patch bundle from [Releases](https://github.com/0xsacool/google-m
 
 ## Upstream documentation
 
-Google Maps Automotive on a BYD DiLink 3 head unit (Android 10) with [Morphe MicroG 8.0.0](https://github.com/MorpheApp/MicroG-RE/releases/tag/8.0.0). The patched app, **Maps**, installs alongside phone Google Maps. This repository publishes `.mpp` bundles only; bring your own original APK.
+Google Maps Automotive on a BYD DiLink 3 head unit (Android 10) with [Morphe MicroG 8.0.0](https://github.com/MorpheApp/MicroG-RE/releases/tag/8.0.0). The patched app, **Maps**, installs alongside phone Google Maps. The upstream project distributes patch bundles. AE also provides a signed APK in Releases.
 
 [BYD Files](https://tryy.cc/byd), PIN: 344993
 
