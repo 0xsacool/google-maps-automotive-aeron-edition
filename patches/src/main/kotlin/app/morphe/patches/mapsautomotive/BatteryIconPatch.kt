@@ -32,9 +32,8 @@ import java.util.logging.Logger
 // Maps shows the battery on arrival as a percentage beside an upright battery icon ("66%" and the icon) in the
 // guidance card, the stops, the search and suggested-destination rows and the place cards. Each of them shows one
 // value made by one constructor, BatteryOnArrivalInfo: the icon (Maps' drawable value), the percentage text, the state,
-// logging and layout flags. BatteryIcon changes the text and the icon at the start of that constructor: with "Number in
-// battery" chosen, the text becomes the same text drawn as a horizontal battery with the number inside, and the icon
-// none (Maps' layouts skip a missing icon). Sentences such as "Arrive with 79%" do not go through it and stay.
+// logging and layout flags. AERON keeps the percentage text and omits its paired icon.
+// Sentences such as "Arrive with 79%" stay intact.
 // Maps' equals compares the icons null-safely, its hashCode does not, so hashCode's call on the icon becomes
 // Objects.hashCode (the same value for an icon, 0 for none).
 // Required: one class whose toString starts "BatteryOnArrivalInfo(icon=" and reads the icon and ", percentText=" fields,
@@ -45,7 +44,7 @@ import java.util.logging.Logger
 // A charger's battery on departure (charging stop details: arrive with, leave with) has its own view model: an icon
 // getter (the departure's battery through Maps' icon helper) and a text getter (the departure's percentage). Its text
 // passes through BatteryIcon.departureText at the return, and the icon getter returns none first when
-// BatteryIcon.numberedText says that text becomes a battery. Required: one class whose toString starts
+// BatteryIcon.numberedText recognizes a standalone percentage. Required: one class whose toString starts
 // "BatteryOnDeparture(batteryLevel=" with one ()String text method, and one view model with one field of that type, one
 // ()drawable getter reading it into a static (departure) -> drawable helper, one ()CharSequence getter calling the text
 // method and returning once.
@@ -65,8 +64,7 @@ private val batteryIconLogger = Logger.getLogger("app.morphe.patches.mapsautomot
 @Suppress("unused")
 val batteryIconPatch = bytecodePatch(
     name = "Battery icon",
-    description = "Shows the battery on arrival and at chargers as a horizontal battery with the percentage inside, green, " +
-        "yellow or red by level, where Maps shows the percentage beside its battery icon (guidance card, stops, search " +
+    description = "Shows the battery on arrival and at chargers with a pin, percentage and charge meter (guidance card, stops, search " +
         "results). On BYD the map also shows the car's speed and battery in a bottom corner. A Battery icon row in " +
         "Settings switches back to Maps' icon, moves the speed and battery to the top or turns them off.",
     default = true,
@@ -288,7 +286,7 @@ private fun BytecodePatchContext.hookDepartureBattery(drawableValue: String) {
         return-object v$value
     """.trimIndent())
 
-    // The icon getter: none first when the departure's text becomes a battery. No parameters: "this" is the last
+    // The icon getter: none first when the departure has a standalone percentage. No parameters: "this" is the last
     // register, v0 a local that is free at the start.
     val icon = owner.methods.single { it.name == model.icon.name && it.returnType == drawableValue && it.parameterTypes.isEmpty() }
     // Maps' own getter already gives no icon on a path (its binder takes none): a const/4 0 into the returned register.

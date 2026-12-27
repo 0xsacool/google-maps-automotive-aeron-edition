@@ -1,4 +1,17 @@
-# Google Maps Automotive for MicroG-RE on BYD cars
+# Google Maps Automotive — Aeron Edition (AE)
+
+Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
+
+| Battery charge | Color |
+| --- | --- |
+| 75–100% | Green |
+| 50–74% | Yellow |
+| 25–49% | Orange |
+| Below 25% | Red |
+
+Get the Morphe patch bundle from [Releases](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases). Use your own original Google Maps APK, version 26.11.300005.E (1068917791). Android 10 or newer is required.
+
+## Upstream documentation
 
 Google Maps Automotive on a BYD DiLink 3 head unit (Android 10) with [Morphe MicroG 8.0.0](https://github.com/MorpheApp/MicroG-RE/releases/tag/8.0.0). The patched app, **Maps**, installs alongside phone Google Maps. This repository publishes `.mpp` bundles only; bring your own original APK.
 

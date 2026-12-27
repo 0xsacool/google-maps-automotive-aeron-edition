@@ -43,9 +43,10 @@ import java.util.Map;
  * Maps' own visibility flag on the inline battery group (so Maps' live EV/non-EV and unknown-battery updates continue
  * driving state cleanly). Instead, when a valid arrival percentage is present and fits cleanly alongside ETA/distance:
  * <ol>
- * <li>Appends {@link AeronBatteryUi.ArrivalColumnView} at the end of {@code contentFrame} (start-aligned, matching
- * {@code textColumn}'s vertical margins);</li>
- * <li>Offsets {@code textColumn}'s start margin by the column width + gap so ETA/distance/time lay out in the right pane;</li>
+ * <li>Appends {@link AeronBatteryUi.ArrivalColumnView} at the end of {@code contentFrame} (end-aligned, right in LTR,
+ * matching {@code textColumn}'s vertical margins with its vertical divider on the start edge);</li>
+ * <li>Reserves {@code textColumn}'s end margin by the column width + gap so ETA/distance/time stay anchored at the
+ * native start edge on the left while the arrival battery occupies the right pane;</li>
  * <li>Collapses the inline battery block to 0×0 with {@code alpha = 0f} and hides it from TalkBack so no duplicate badge
  * or trailing dot shows.</li>
  * </ol>
@@ -63,7 +64,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     static final String ID_ACTION_BAR = "guided_navigation_action_bar";
     static final String ID_SINGLE_ROW = "status_panel_single_row_center_view";
 
-    /** Inner contentFrame widths below this threshold (e.g. split-screen) default to the compact left column width. */
+    /** Inner contentFrame widths below this threshold (e.g. split-screen) default to the compact arrival column width. */
     private static final float COMPACT_FRAME_DP = 300f;
     private static final float GAP_NORMAL_DP = 12f, GAP_COMPACT_DP = 8f;
 
@@ -95,10 +96,10 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private WeakReference<TextView> boundPercentView = new WeakReference<>(null);
     private WeakReference<AeronBatteryUi.ArrivalColumnView> boundColumnView = new WeakReference<>(null);
 
-    /** Original start margin of {@code boundTextColumn} so Curio re-binds or GC never cause drift or missed shifts. */
-    private boolean hasBaseMarginStart;
-    private int baseMarginStart;
-    private int appliedMarginStart;
+    /** Original end margin of {@code boundTextColumn} so Curio re-binds or GC never cause drift or missed reservation. */
+    private boolean hasBaseMarginEnd;
+    private int baseMarginEnd;
+    private int appliedMarginEnd;
     private ViewGroup.MarginLayoutParams shiftedParams;
     /** Saved layout/a11y/alpha state of {@code boundInlineBattery} while collapsed to 0x0. */
     private boolean inlineCollapsed;
@@ -305,10 +306,10 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         if (existingCol != colView) mutated = true;
 
         int frameW = frame.getWidth();
-        int nativeStart = (hasBaseMarginStart && shiftedParams == mlp
-                && mlp.getMarginStart() == appliedMarginStart) ? baseMarginStart : mlp.getMarginStart();
+        int nativeEnd = (hasBaseMarginEnd && shiftedParams == mlp
+                && mlp.getMarginEnd() == appliedMarginEnd) ? baseMarginEnd : mlp.getMarginEnd();
         int available = frameW - frame.getPaddingLeft() - frame.getPaddingRight()
-                - Math.max(0, nativeStart) - Math.max(0, mlp.getMarginEnd());
+                - Math.max(0, mlp.getMarginStart()) - Math.max(0, nativeEnd);
         if (widthDirty) {
             nativeWidth = requiredWidth(textCol, inlineBat, false);
             widthDirty = false;
@@ -339,8 +340,8 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         boolean isThai = UiDensityPatch.isThai(activity);
         if (colView.setArrivalLevel(level, isNight, isThai)) mutated = true;
 
-        // Align ArrivalColumnView vertically with textCol's margins and height so the divider matches the two text rows.
-        if (syncColumnVerticalBounds(colView, textCol, mlp)) mutated = true;
+        // Align ArrivalColumnView with textCol's vertical bounds and native end margin so the divider matches the two text rows.
+        if (syncColumnBounds(colView, textCol, mlp, nativeEnd)) mutated = true;
         if (collapseInline(inlineBat)) mutated = true;
         if (applyTextColumnShift(textCol, targetShift)) mutated = true;
 
@@ -350,10 +351,11 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         return mutated;
     }
 
-    private boolean syncColumnVerticalBounds(
+    private boolean syncColumnBounds(
             AeronBatteryUi.ArrivalColumnView colView,
             LinearLayout textCol,
-            ViewGroup.MarginLayoutParams textMlp) {
+            ViewGroup.MarginLayoutParams textMlp,
+            int nativeEnd) {
         boolean changed = false;
         int textH = textCol.getHeight();
         if (textH > 0 && colView.getMinimumHeight() != textH) {
@@ -363,9 +365,13 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         ViewGroup.LayoutParams raw = colView.getLayoutParams();
         if (raw instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) raw;
-            if (flp.topMargin != textMlp.topMargin || flp.bottomMargin != textMlp.bottomMargin) {
+            int desiredEnd = Math.max(0, nativeEnd);
+            if (flp.topMargin != textMlp.topMargin
+                    || flp.bottomMargin != textMlp.bottomMargin
+                    || flp.getMarginEnd() != desiredEnd) {
                 flp.topMargin = textMlp.topMargin;
                 flp.bottomMargin = textMlp.bottomMargin;
+                flp.setMarginEnd(desiredEnd);
                 colView.setLayoutParams(flp);
                 changed = true;
             }
@@ -419,7 +425,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         boundTextColumn = new WeakReference<>(slot.textColumn);
         boundInlineBattery = new WeakReference<>(slot.inlineBattery);
         boundPercentView = new WeakReference<>(slot.percentView);
-        hasBaseMarginStart = false;
+        hasBaseMarginEnd = false;
         shiftedParams = null;
         inlineCollapsed = false;
         collapsedParams = null;
@@ -572,10 +578,11 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
             }
         }
         AeronBatteryUi.ArrivalColumnView view = new AeronBatteryUi.ArrivalColumnView(frame.getContext());
+        view.setDividerOnStart(true);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.START | Gravity.CENTER_VERTICAL);
+                Gravity.END | Gravity.CENTER_VERTICAL);
         frame.addView(view, params);
         boundColumnView = new WeakReference<>(view);
         return view;
@@ -664,26 +671,26 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
         ViewGroup.LayoutParams raw = textCol.getLayoutParams();
         if (!(raw instanceof ViewGroup.MarginLayoutParams)) return false;
         ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) raw;
-        if (!hasBaseMarginStart || shiftedParams != mlp || mlp.getMarginStart() != appliedMarginStart) {
+        if (!hasBaseMarginEnd || shiftedParams != mlp || mlp.getMarginEnd() != appliedMarginEnd) {
             if (shiftedParams != mlp) restoreShiftedParams();
-            baseMarginStart = mlp.getMarginStart();
+            baseMarginEnd = mlp.getMarginEnd();
             shiftedParams = mlp;
-            hasBaseMarginStart = true;
+            hasBaseMarginEnd = true;
         }
-        int desiredStart = baseMarginStart + targetShift;
-        appliedMarginStart = desiredStart;
-        if (mlp.getMarginStart() == desiredStart) return false;
-        mlp.setMarginStart(desiredStart);
+        int desiredEnd = baseMarginEnd + targetShift;
+        appliedMarginEnd = desiredEnd;
+        if (mlp.getMarginEnd() == desiredEnd) return false;
+        mlp.setMarginEnd(desiredEnd);
         textCol.setLayoutParams(mlp);
         return true;
     }
 
     private boolean restoreShiftedParams() {
-        boolean changed = hasBaseMarginStart && shiftedParams != null
-                && shiftedParams.getMarginStart() == appliedMarginStart
-                && appliedMarginStart != baseMarginStart;
-        if (changed) shiftedParams.setMarginStart(baseMarginStart);
-        hasBaseMarginStart = false;
+        boolean changed = hasBaseMarginEnd && shiftedParams != null
+                && shiftedParams.getMarginEnd() == appliedMarginEnd
+                && appliedMarginEnd != baseMarginEnd;
+        if (changed) shiftedParams.setMarginEnd(baseMarginEnd);
+        hasBaseMarginEnd = false;
         shiftedParams = null;
         return changed;
     }

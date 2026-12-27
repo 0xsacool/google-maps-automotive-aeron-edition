@@ -2,15 +2,8 @@ package app.morphe.extension.mapsautomotive.patches;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.Typeface;
 import android.text.SpannableString;
-import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.style.ReplacementSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -23,26 +16,9 @@ import org.json.JSONObject;
 import app.morphe.extension.shared.Utils;
 
 /**
- * Battery icon (patch "Battery icon", switch "battery_icon").
- * <p>
- * Maps shows the battery on arrival as a percentage beside an upright battery icon ("66%" and the icon): one small
- * layout used by the guidance card, the stops, the search and suggested-destination rows and the place cards, all built
- * from one value Maps makes for each of them (icon, percentage text, state, text color). The Settings row chooses
- * "Number in battery" (the default) or Maps' icon: the percentage is drawn as a horizontal battery with the number
- * inside, as phone Maps once did, outlined and filled up to the level in green (50% and up), yellow (20-49%) or red
- * (below 20%), and Maps' icon beside it is dropped. A choice that cannot be read gives Maps' icon.
- * <p>
- * The text stays Maps' own ("66%"): a span only changes how it is drawn, so copies, formats and logs keep Maps' text.
- * The level is read from that text, Maps' percentage of the same value: one run of digits, a minus sign before it.
- * Anything else, places where Maps shows the icon without the percentage, and sentences such as "Arrive with 79%"
- * stay as Maps draws them. Maps keeps the values it built (the guidance card until the estimate changes, each search
- * result), so Maps restarts to use a new choice, as with the other display rows. The number uses Latin digits.
- * <p>
- * A charger's battery on departure (Maps' charging stop details: arrive with, leave with) gets the same look:
- * {@link #departureText} and {@link #numberedText} on its own text and icon.
- * <p>
- * The dialog also switches the speed and battery on the map ({@link MapChip}), on by default, and moves it between the
- * bottom corner (the default) and the top one, both at once.
+ * Shows arrival and departure percentages with Pin + Meter throughout Maps.
+ * The existing "number" preference selects AERON percentages and the guidance column.
+ * MapChip handles the independent speed and current battery display.
  */
 @SuppressWarnings("unused")
 public final class BatteryIcon {
@@ -52,7 +28,7 @@ public final class BatteryIcon {
             KEY_MAP_PLACE = "map_place";
     /** The speed and battery on the map: the bottom corner (the default) or the top one. */
     private static final String BOTTOM = "bottom", TOP = "top";
-    /** Until the owner chooses in the dialog: the number in a battery, and the speed and battery on the map. */
+    /** Until the owner chooses in the dialog: Pin + Meter, and the speed and battery on the map. */
     private static final String DEFAULT_STYLE = NUMBER;
     private static final boolean DEFAULT_MAP = true;
     /** Maps' text for an unknown battery is Integer.MIN_VALUE as a percentage ("-2,147,483,648%"): these digits. */
@@ -75,13 +51,10 @@ public final class BatteryIcon {
     private BatteryIcon() {
     }
 
-    /**
-     * Injection point: start of Maps' battery-on-arrival value, its percentage text. With "Number in battery" a text
-     * Maps shows with its icon becomes the same text drawn as a battery; otherwise Maps' text.
-     */
+    /** Keep Maps' localized text, including spans and direction marks, for normal percentages. */
     public static CharSequence arrivalText(Object icon, CharSequence text) {
         try {
-            if (text == null || isOurs(text) || !numbered()) return text;
+            if (text == null || !numbered() || hasMeter(text)) return text;
             int level = level(text);
             if (level == Integer.MIN_VALUE) {
                 if (mapsUnknown(text)) {
@@ -92,39 +65,45 @@ public final class BatteryIcon {
                 }
                 return text;
             }
-            SpannableString battery = new SpannableString(text);
-            battery.setSpan(new Battery(level), 0, battery.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            CharSequence display = meterText(text, level);
             drawn++;
             lastLevel = level;
-            return battery;
+            return display;
         } catch (Throwable error) {
             ReportLog.w(TAG, "percentage kept as Maps' text", error);
             return text;
         }
     }
 
-    /** Injection point: right after {@link #arrivalText}, Maps' icon; none when the text carries the battery. */
+    private static CharSequence meterText(CharSequence text, int level) {
+        SpannableString display = new SpannableString(AeronBatteryUi.hasPercentSign(text) ? text : text + "%");
+        display.setSpan(new AeronBatteryUi.MeterSpan(level), 0, display.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return display;
+    }
+
+    private static boolean hasMeter(CharSequence text) {
+        return text instanceof Spanned && ((Spanned) text).getSpans(
+                0, text.length(), AeronBatteryUi.MeterSpan.class).length != 0;
+    }
+
     public static Object arrivalIcon(Object icon, CharSequence text) {
         try {
-            return isOurs(text) ? null : icon;
+            return hasMeter(text) ? null : icon;
         } catch (Throwable error) {
             return icon;
         }
     }
 
-    /** Injection point: the return of a charger's battery on departure, its percentage text: as {@link #arrivalText}. */
+    /** Charging stops use a separate departure text getter. */
     public static CharSequence departureText(CharSequence text) {
         if (text == null || text.length() == 0) return text;
         return arrivalText(null, text);
     }
 
-    /**
-     * Injection point: start of the departure icon's getter, with the departure's percentage text: true when
-     * {@link #departureText} draws that text as a battery, so the getter gives no icon. Never throws.
-     */
+    /** The departure icon getter receives Maps’ original text before the span is applied. */
     public static boolean numberedText(CharSequence text) {
         try {
-            return text != null && text.length() > 0 && !isOurs(text) && numbered() && level(text) != Integer.MIN_VALUE;
+            return text != null && text.length() > 0 && numbered() && level(text) != Integer.MIN_VALUE;
         } catch (Throwable error) {
             return false;
         }
@@ -202,12 +181,6 @@ public final class BatteryIcon {
         return MAPS_UNKNOWN_DIGITS.contentEquals(digits);
     }
 
-    private static boolean isOurs(CharSequence text) {
-        if (!(text instanceof Spanned)) return false;
-        Spanned spanned = (Spanned) text;
-        return spanned.getSpans(0, spanned.length(), Battery.class).length > 0;
-    }
-
     /**
      * The whole percent in Maps' percentage text: one run of digits (any script's), at most three, with a minus sign
      * (- or the Unicode minus) anywhere before it for a negative value, within -99..100; else Integer.MIN_VALUE.
@@ -239,7 +212,7 @@ public final class BatteryIcon {
         return level < LOWEST || level > HIGHEST ? Integer.MIN_VALUE : level;
     }
 
-    /** Whether "Number in battery" is in use: the switch on and the choice made. */
+    /** Whether the percentage style is in use: the switch on and the choice made. */
     static boolean numbered() {
         Boolean feature = on;
         if (feature == null) feature = decide();
@@ -263,7 +236,7 @@ public final class BatteryIcon {
     }
 
     /**
-     * The stored choice, else the default (the number in a battery), kept for the process; Maps' icon when it cannot be
+     * The stored choice, else the default (Pin + Meter), kept for the process; Maps' icon when it cannot be
      * read yet or at all.
      */
     private static String readStyle(Context context) {
@@ -312,7 +285,7 @@ public final class BatteryIcon {
     }
 
     private static String choiceLabel(String choice, boolean thai) {
-        if (NUMBER.equals(choice)) return thai ? "ตัวเลขในแบตเตอรี่" : "Number in battery";
+        if (NUMBER.equals(choice)) return thai ? "หมุดและแถบแบต" : "Pin + Meter";
         return thai ? "ไอคอนของ Maps" : "Maps' icon";
     }
 
@@ -334,7 +307,7 @@ public final class BatteryIcon {
     }
 
     /**
-     * The Settings dialog: the battery's look (Maps' icon or the number in a battery; Maps restarts for a change) as a
+     * The Settings dialog: the battery's look (Maps' icon or Pin + Meter; Maps restarts for a change) as a
      * segmented button, then the speed and battery on the map as a switch and its corner as a segmented button, both
      * applied at once.
      */
@@ -489,13 +462,8 @@ public final class BatteryIcon {
             }
         }
 
-        // The number choice: its name and a sample battery.
         private static CharSequence withSample(String name) {
-            SpannableStringBuilder text = new SpannableStringBuilder(name).append("  ");
-            int start = text.length();
-            text.append(SAMPLE + "%");
-            text.setSpan(new Battery(SAMPLE), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return text;
+            return android.text.TextUtils.concat(name, "  ", meterText(SAMPLE + "%", SAMPLE));
         }
 
         private int px(int dp) {
@@ -561,155 +529,5 @@ public final class BatteryIcon {
                 .put("unknown", unknown)
                 .put("map", map)
                 .put("nav_card", AeronNavCard.report());
-    }
-
-    /**
-     * The percentage drawn as a horizontal battery, from phone Maps' guidance battery: as tall as 90% of the text's
-     * line, room for three digits so the width never changes with the level, the number bold in the text's color, the
-     * outline, tip and a faint fill up to the level in the level's color. Day or night colors follow the text color.
-     */
-    static final class Battery extends ReplacementSpan {
-        // NIGHT_LUMINANCE: between Google's day reds (#D93025 0.17, #EA4335 0.22) and night reds (#EE675C 0.29, #F28B82 0.39).
-        private static final float HEIGHT = .90f, NUMBER_SIZE = .78f, FILL = .40f, NIGHT_LUMINANCE = .25f;
-        private static final int NIGHT_GREEN = 0xFF81C995, NIGHT_YELLOW = 0xFFFDD663, NIGHT_RED = 0xFFF28B82,
-                DAY_GREEN = 0xFF188038, DAY_YELLOW = 0xFFE37400, DAY_RED = 0xFFD93025;
-        final int level;
-        private final String label;
-        private final Paint shape = new Paint(Paint.ANTI_ALIAS_FLAG), number = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Rect digits = new Rect();
-        // Set by measure() for the paint last measured and used right after it, under this span's lock: one span can
-        // be in two text views (the floating window's too).
-        private float height, line, gap, bodyRight, width;
-
-        Battery(int level) {
-            this.level = level;
-            label = Integer.toString(level);
-            number.setTextAlign(Paint.Align.CENTER);
-        }
-
-        @Override
-        public synchronized int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt metrics) {
-            if (metrics != null) {
-                Paint.FontMetricsInt original = paint.getFontMetricsInt();
-                metrics.top = original.top;
-                metrics.ascent = original.ascent;
-                metrics.descent = original.descent;
-                metrics.bottom = original.bottom;
-                metrics.leading = original.leading;
-            }
-            try {
-                measure(paint);
-                return (int) Math.ceil(width);
-            } catch (Throwable error) {
-                failed(error);
-                return Math.round(paint.measureText(text, start, end));
-            }
-        }
-
-        @Override
-        public synchronized void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y,
-                                      int bottom, Paint paint) {
-            int save = canvas.save();
-            try {
-                drawBattery(canvas, x, y, paint);
-            } catch (Throwable error) {
-                failed(error);
-                canvas.restoreToCount(save);
-                save = canvas.save();
-                // Maps' own text instead of the battery.
-                canvas.drawText(text, start, end, x, y, paint);
-            } finally {
-                canvas.restoreToCount(save);
-            }
-        }
-
-        // Logged once per span: a failure here would repeat on every frame.
-        private boolean failedOnce;
-
-        private void failed(Throwable error) {
-            if (failedOnce) return;
-            failedOnce = true;
-            ReportLog.w(TAG, "battery not drawn, Maps' text instead", error);
-        }
-
-        private void drawBattery(Canvas canvas, float x, int y, Paint paint) {
-            measure(paint);
-            int color = paint.getColor(), alpha = Color.alpha(color);
-            // Maps' night colors as given to Maps; before Maps' first night update, the text's brightness.
-            Boolean given = ColorScheme.givenNight();
-            boolean night = given != null ? given : luminance(color) > NIGHT_LUMINANCE;
-            int levelColor = levelColor(level, night);
-            float centre = y + (paint.ascent() + paint.descent()) / 2f;
-            canvas.translate(x, centre - height / 2f);
-            float inset = line / 2f;
-            shape.setColor(levelColor);
-            shape.setAlpha(alpha);
-            shape.setStyle(Paint.Style.STROKE);
-            shape.setStrokeWidth(line);
-            canvas.drawRoundRect(inset, inset, bodyRight - inset, height - inset, line, line, shape);
-            shape.setStyle(Paint.Style.FILL);
-            canvas.drawRect(bodyRight, height * .31f, width, height * .69f, shape);
-            float innerInset = line + gap, innerWidth = bodyRight - 2f * innerInset;
-            int shown = Math.max(0, Math.min(100, level));
-            if (shown > 0 && innerWidth > 0 && height > 2f * innerInset) {
-                shape.setAlpha(Math.round(alpha * FILL));
-                canvas.drawRect(innerInset, innerInset, innerInset + innerWidth * shown / 100f, height - innerInset, shape);
-            }
-            number.setColor(color);
-            float baseline = height / 2f - (digits.top + digits.bottom) / 2f;
-            canvas.drawText(label, bodyRight / 2f, baseline, number);
-        }
-
-        // The battery's size for [paint]'s font: the number at 78% of the text, shrunk to fit inside the outline.
-        private void measure(Paint paint) {
-            Paint.FontMetricsInt metrics = paint.getFontMetricsInt();
-            height = Math.max(1, Math.round((metrics.descent - metrics.ascent) * HEIGHT));
-            number.setTypeface(Typeface.create(paint.getTypeface(), Typeface.BOLD));
-            number.setTextScaleX(paint.getTextScaleX());
-            number.setTextSize(paint.getTextSize() * NUMBER_SIZE);
-            number.getTextBounds("0123456789", 0, 10, digits);
-            line = Math.max(1f, height * .08f);
-            gap = Math.max(1f, height * .04f);
-            float inner = Math.max(1f, height - 2f * (line + gap));
-            if (digits.height() > inner) {
-                number.setTextSize(number.getTextSize() * inner / digits.height());
-                number.getTextBounds("0123456789", 0, 10, digits);
-            }
-            float digitWidth = 0;
-            for (int digit = 0; digit < 10; digit++) {
-                digitWidth = Math.max(digitWidth, number.measureText("0123456789", digit, digit + 1));
-            }
-            // Three of the widest digits at every level, so 9, 10, 99, 100 and -8 never move the text beside it.
-            float body = Math.max(height * 1.65f, 3f * digitWidth + 2f * (line + gap + height * .08f));
-            bodyRight = body;
-            width = (float) Math.ceil(body + height * .14f);
-        }
-
-        private static int levelColor(int level, boolean night) {
-            if (level >= 50) return night ? NIGHT_GREEN : DAY_GREEN;
-            if (level >= 20) return night ? NIGHT_YELLOW : DAY_YELLOW;
-            return night ? NIGHT_RED : DAY_RED;
-        }
-
-        // Relative luminance of an sRGB color, 0 (black) to 1 (white).
-        private static float luminance(int color) {
-            return .2126f * linear(Color.red(color)) + .7152f * linear(Color.green(color)) + .0722f * linear(Color.blue(color));
-        }
-
-        private static float linear(int channel) {
-            float value = channel / 255f;
-            return value <= .04045f ? value / 12.92f : (float) Math.pow((value + .055f) / 1.055f, 2.4f);
-        }
-
-        // Equal for the same level, so Maps sees an unchanged value as unchanged and does not bind it again.
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof Battery && ((Battery) other).level == level;
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * Battery.class.hashCode() + level;
-        }
     }
 }
