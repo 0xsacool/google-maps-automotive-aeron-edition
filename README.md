@@ -2,20 +2,25 @@
 
 Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
 
-## Smart Card · รุ่นทดลอง aeron.8
+## Smart Card · รุ่นทดลอง aeron.9
 
-[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.8/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.8.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.8)
+[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.9/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.9.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.9)
 
 ขณะนำทาง การ์ดจะแสดงเวลาเดินทางที่เหลือ ระยะทาง เวลาถึง และแบตเตอรี่ที่คาดว่าจะเหลือเมื่อถึงปลายทาง แตะการ์ดหรือปัดขึ้นเพื่อเปิดเมนู ปัดลงเพื่อพับ เมนูจะพับเองหลังว่าง 8 วินาที
 
 Smart Card shows the remaining travel time, distance, arrival time and estimated charge. Tap or swipe up on the summary to reveal controls. Swipe down to collapse them, or wait 8 seconds.
 
-| Battery charge | Color |
-| --- | --- |
-| 75–100% | Green |
-| 50–74% | Yellow |
-| 25–49% | Orange |
-| Below 25% | Red |
+### Battery colors in aeron.9
+
+The current battery ring and the arrival and departure meters follow the day or night theme. In daylight the pin stays slate gray at 25% and above. At night it matches the meter. Below 25% both the pin and meter show the warning color.
+
+| Battery charge | Day · Ice Blue | Night · Sea Glass |
+| --- | --- | --- |
+| 75–100% | Green | Mint |
+| 50–74% | Teal | Soft green |
+| 25–49% | Ice blue | Sea glass |
+| 10–24% | Amber | Soft amber |
+| Below 10% | Red | Coral red |
 
 Get the Morphe patch bundle from [Releases](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases). Use your own original Google Maps APK, version 26.11.300005.E (1068917791). Android 10 or newer is required.
 

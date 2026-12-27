@@ -14,13 +14,13 @@ import android.view.View;
  * AERON visual components separated from Google Maps integration points so upstream updates stay easy to review.
  * <p>
  * Pin + Meter shows estimated arrival and departure charge, both inline and in the guidance column.
- * SocRing shows the current vehicle charge with the same four colors.
+ * SocRing shows the current vehicle charge with the same five charge bands.
  * Uses only Android API 1–29 Canvas/Paint primitives (compatible with Android 10 / API 29).
  */
 final class AeronBatteryUi {
     /** Sentinel for an unknown or unreadable arrival battery level. */
     static final int UNKNOWN_LEVEL = Integer.MIN_VALUE;
-    static final int GREEN_MIN = 75, YELLOW_MIN = 50, ORANGE_MIN = 25;
+    private static final int HIGH_MIN = 75, MEDIUM_MIN = 50, NORMAL_MIN = 25, AMBER_MIN = 10;
     /** Ring sweep starts at 12 o'clock and progresses clockwise proportionally to SOC (e.g. 82% = 295.2 deg). */
     static final float START_ANGLE = -90f;
     /** Pill height and outer diameter of the bold SOC ring inside {@link MapChip} (5 dp concentric margin). */
@@ -29,15 +29,17 @@ final class AeronBatteryUi {
     /** Stroke thickness as a fraction of ring diameter (~4.6 dp on a 38 dp ring, matching the bold AERON gauge). */
     static final float RING_STROKE_RATIO = 0.12f;
 
-    static final int DAY_GREEN = 0xFF14834C, DAY_YELLOW = 0xFFDBAD00,
-            DAY_ORANGE = 0xFFF26B0A, DAY_RED = 0xFFCF2927;
-    static final int NIGHT_GREEN = 0xFF52DA8B, NIGHT_YELLOW = 0xFFFFD740,
-            NIGHT_ORANGE = 0xFFFF953D, NIGHT_RED = 0xFFFF7775;
+    // Ice Blue in daylight, Sea Glass at night. Only low charge uses warm colors.
+    private static final int DAY_HIGH = 0xFF168054, DAY_MEDIUM = 0xFF158180, DAY_NORMAL = 0xFF226D96;
+    private static final int NIGHT_HIGH = 0xFF68C9AC, NIGHT_MEDIUM = 0xFF89C7A3, NIGHT_NORMAL = 0xFF77B9AD;
+    private static final int DAY_AMBER = 0xFFA56B0E, NIGHT_AMBER = 0xFFD9AD68;
+    private static final int DAY_RED = 0xFFB13E42, NIGHT_RED = 0xFFE57979;
+    private static final int DAY_PIN = 0xFF647581;
     /** Neutral muted track for the unfilled remainder of the SOC ring; soft red when 0% (0 deg sweep) so empty reads red. */
-    static final int DAY_TRACK = 0xFFDCE1E5, NIGHT_TRACK = 0xFF35383D;
+    static final int DAY_TRACK = 0xFFDEE4E7, NIGHT_TRACK = 0xFF373C43;
     static final int DAY_TRACK_EMPTY = 0xFFFECACA, NIGHT_TRACK_EMPTY = 0xFF522528;
     /** Primary high-contrast text and divider colors (day/night). */
-    static final int DAY_TEXT = 0xFF1F1F1F, NIGHT_TEXT = 0xFFF1F3F4;
+    static final int DAY_TEXT = 0xFF23282C, NIGHT_TEXT = 0xFFE1E6EC;
     static final int DAY_DIVIDER = 0xFFD1D5DB, NIGHT_DIVIDER = 0xFF444746;
 
     private AeronBatteryUi() {
@@ -60,9 +62,10 @@ final class AeronBatteryUi {
 
     /** Status color for [level] in day or night theme. */
     static int levelColor(int level, boolean night) {
-        if (level >= GREEN_MIN) return night ? NIGHT_GREEN : DAY_GREEN;
-        if (level >= YELLOW_MIN) return night ? NIGHT_YELLOW : DAY_YELLOW;
-        if (level >= ORANGE_MIN) return night ? NIGHT_ORANGE : DAY_ORANGE;
+        if (level >= HIGH_MIN) return night ? NIGHT_HIGH : DAY_HIGH;
+        if (level >= MEDIUM_MIN) return night ? NIGHT_MEDIUM : DAY_MEDIUM;
+        if (level >= NORMAL_MIN) return night ? NIGHT_NORMAL : DAY_NORMAL;
+        if (level >= AMBER_MIN) return night ? NIGHT_AMBER : DAY_AMBER;
         return night ? NIGHT_RED : DAY_RED;
     }
 
@@ -271,9 +274,9 @@ final class AeronBatteryUi {
             try {
                 canvas.translate(left, center - .47f * size);
                 canvas.scale(.0319f * size, .0319f * size);
-                paint.setColor(color);
+                paint.setColor(!night && level >= NORMAL_MIN ? DAY_PIN : color);
                 canvas.drawPath(pin, paint);
-                paint.setColor(night || level >= YELLOW_MIN && level < GREEN_MIN ? 0xFF162729 : 0xFFFFFFFF);
+                paint.setColor(night ? 0xFF192631 : 0xFFFFFFFF);
                 if (level < 0) {
                     canvas.drawRoundRect(10.6f, 5.5f, 13.4f, 14, 1.4f, 1.4f, paint);
                     canvas.drawCircle(12, 17.5f, 1.6f, paint);
