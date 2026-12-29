@@ -2,15 +2,23 @@
 
 Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
 
-## Smart Card · รุ่นทดลอง aeron.9
+## ## Smart Search · รุ่นทดลอง aeron.10
 
-[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.9/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.9.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.9)
+[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.10/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.10.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.10)
+
+หน้าแรกเริ่มด้วยปุ่มแว่นขยายขวาบน แตะเพื่อเปิดการ์ดค้นหาและรายการสถานที่ แตะแผนที่หรือรอ 5 วินาทีเพื่อพับกลับ
+
+ไปที่ **AE · การค้นหาและแบตเตอรี่ → AE Smart Search** เพื่อเลือกหน้าตอนเปิดแอป ตำแหน่งปุ่ม 6 จุด ขนาด 3 ระดับ และภาพเคลื่อนไหว เลือกเวลาพับได้ 3, 5 หรือ 10 วินาที หรือปิดการพับอัตโนมัติ หากต้องการใช้การ์ดเดิมให้ปิด **ย่อช่องค้นหา**
+
+Tap the top-right magnifier to open the search card. Tap the map or wait five seconds to fold it. Under **AE · Search & battery → AE Smart Search**, choose the startup view, button position, size, motion and timeout. Turn off Smart Search to restore the original card.
+
+### Smart Card
 
 ขณะนำทาง การ์ดจะแสดงเวลาเดินทางที่เหลือ ระยะทาง เวลาถึง และแบตเตอรี่ที่คาดว่าจะเหลือเมื่อถึงปลายทาง แตะการ์ดหรือปัดขึ้นเพื่อเปิดเมนู ปัดลงเพื่อพับ เมนูจะพับเองหลังว่าง 8 วินาที
 
 Smart Card shows the remaining travel time, distance, arrival time and estimated charge. Tap or swipe up on the summary to reveal controls. Swipe down to collapse them, or wait 8 seconds.
 
-### Battery colors in aeron.9
+### Battery colors
 
 The current battery ring and the arrival and departure meters follow the day or night theme. In daylight the pin stays slate gray at 25% and above. At night it matches the meter. Below 25% both the pin and meter show the warning color.
 

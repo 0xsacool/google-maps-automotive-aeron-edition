@@ -263,7 +263,7 @@ public final class BatteryIcon {
 
     /** Injection point: the row title. */
     public static String getSettingsTitle(Context context) {
-        return UiDensityPatch.isThai(context) ? "ไอคอนแบตเตอรี่" : "Battery icon";
+        return UiDensityPatch.isThai(context) ? "AE · การค้นหาและแบตเตอรี่" : "AE · Search & battery";
     }
 
     /** Injection point: the row subtitle, the current choice. */
@@ -333,6 +333,7 @@ public final class BatteryIcon {
             content.setPadding(px(24), px(8), px(24), px(8));
             root = new ScrollView(themed);
             root.addView(content);
+            AeronSearchSettings.add(host, content, colors, thai);
 
             TextView label = M3.label(themed, colors, thai ? "แบตเมื่อไปถึง" : "Battery on arrival");
             label.setPadding(0, 0, 0, px(8));

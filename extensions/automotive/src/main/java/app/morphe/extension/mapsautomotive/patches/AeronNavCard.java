@@ -84,6 +84,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private final int cardId, contentId, actionBarId, singleRowId;
 
     private AeronSmartCard smartCard;
+    private AeronSearch smartSearch;
     private WeakReference<View> boundActions = new WeakReference<>(null);
     private boolean search = true;
     private boolean canceledPreDraw;
@@ -161,6 +162,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
                 observer.addOnGlobalLayoutListener(card);
                 observer.addOnPreDrawListener(card);
                 controllers.put(activity, card);
+                card.smartSearch = AeronSearch.install(activity);
             } catch (Throwable error) {
                 if (card != null) card.close();
                 ReportLog.w(TAG, "AERON nav card attach failed", error);
@@ -183,6 +185,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     private void close() {
         if (closed) return;
         closed = true;
+        if (smartSearch != null) smartSearch.dispose();
         ViewTreeObserver observer = decor.getViewTreeObserver();
         if (observer.isAlive()) {
             observer.removeOnGlobalLayoutListener(this);
@@ -202,6 +205,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
 
     @Override
     public void onGlobalLayout() {
+        if (smartSearch != null) smartSearch.layoutChanged();
         search = true;
         widthDirty = true;
     }
@@ -210,6 +214,7 @@ final class AeronNavCard implements ViewTreeObserver.OnPreDrawListener, ViewTree
     public boolean onPreDraw() {
         if (closed) return true;
         try {
+            if (smartSearch != null) smartSearch.syncSearch();
             boolean mutated = sync();
             if (syncControls()) mutated = true;
             if (mutated && !canceledPreDraw) {
