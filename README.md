@@ -2,9 +2,11 @@
 
 Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
 
-## ## Smart Search · รุ่นทดลอง aeron.10
+## Smart Search · รุ่นทดลอง aeron.11
 
-[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.10/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.10.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.10)
+[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.11/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.11.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.11)
+
+แก้กรอบดำที่ค้างหลังพับการ์ดค้นหาในโหมดแบ่งจอ เมื่อพับแล้วจะเหลือปุ่มแว่นขยาย และแตะแผนที่บริเวณเดิมได้
 
 หน้าแรกเริ่มด้วยปุ่มแว่นขยายขวาบน แตะเพื่อเปิดการ์ดค้นหาและรายการสถานที่ แตะแผนที่หรือรอ 5 วินาทีเพื่อพับกลับ
 

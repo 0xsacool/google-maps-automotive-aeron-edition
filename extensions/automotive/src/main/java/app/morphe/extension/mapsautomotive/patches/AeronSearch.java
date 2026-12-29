@@ -31,10 +31,11 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     private final Rect hit = new Rect();
     private final Runnable timeout = this::onTimeout;
     private AeronSearchSettings settings;
-    private View panel, box, gear, input, edit, guidance;
+    private View panel, box, gear, input, edit, guidance, pendingPanel;
     private boolean dirty = true, expanded, disposed;
-    private int originalAccess;
-    private float originalX, progress;
+    private boolean focusBlocked;
+    private int originalAccess, originalFocus, originalDescendants;
+    private float originalX, progress, pendingX;
     private Rect originalClip;
     private ValueAnimator motion;
 
@@ -104,16 +105,28 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         return id == 0 ? null : root.findViewById(id);
     }
 
-    // Both home layouts in 300005.E have the search box. Only one names the parent.
-    // Include the rounded card wrapper, never the scene host or an entire map-sized panel.
+    // Lifu in 300005.E can wrap the home suggestions in a rounded scene_card.
+    // Move that surface with the contents, but never a shared host or a different scene.
     private View findPanel() {
         View candidate = null;
+        boolean outsideCard = false;
         for (View v = box; v != null && v != root; ) {
             int id = v.getId();
-            if (id == holderId || id == containerId || id == sceneId || v == this
+            if (id == holderId || id == containerId || v == this) break;
+            boolean scene = sceneId != 0 && id == sceneId;
+            if (v.getWidth() < box.getWidth() || v.getHeight() < box.getHeight()
                     || v.getWidth() > box.getWidth() + dp(112)
-                    || v.getWidth() >= getWidth() || v.getHeight() >= getHeight()) break;
-            if (v != box && v.getWidth() >= box.getWidth() && v.getHeight() >= box.getHeight()
+                    || v.getWidth() >= getWidth() || v.getHeight() >= getHeight()) {
+                // During a resize, an intermediate wrapper can still have its old size.
+                // Stop selecting candidates, but keep checking for an enclosing scene.
+                outsideCard = true;
+            }
+            if (scene) {
+                // Only the ancestor of the home search box qualifies. Other cards can
+                // reuse this ID, so a window-wide findViewById(sceneId) is unsafe.
+                return !outsideCard && v != box ? v : null;
+            }
+            if (!outsideCard && v != box
                     && (id == cardId || v.getHeight() > box.getHeight() + dp(12) || candidate != null)) {
                 candidate = v;
             }
@@ -150,11 +163,23 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             }
             if (layout || panel == null) {
                 View next = findPanel();
-                if (panel != next) {
+                if (next == null) {
                     release();
-                    if (next == null) return;
+                    return;
+                }
+                if (panel != next) {
+                    if (panel != null) release();
+                    // Don't save a moving entrance offset as the card's resting position.
+                    float offset = next.getTranslationX();
+                    if (offset != 0f && (pendingPanel != next || pendingX != offset)) {
+                        pendingPanel = next;
+                        pendingX = offset;
+                        postInvalidateOnAnimation();
+                        return;
+                    }
+                    pendingPanel = null;
                     panel = next;
-                    originalX = panel.getTranslationX();
+                    originalX = offset;
                     originalClip = panel.getClipBounds();
                     originalAccess = panel.getImportantForAccessibility();
                     expanded = settings.startOpen;
@@ -219,6 +244,9 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
                 schedule();
             } else if (!editing()) {
                 change(false);
+                // With motion off the lens is already visible. Let Maps get this DOWN
+                // without dispatching it to the newly revealed button.
+                return false;
             }
         }
         return super.dispatchTouchEvent(event);
@@ -275,9 +303,29 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         return originalX + 2f * getRootView().getWidth() * (settings.position < 3 ? 1 : -1);
     }
 
+    // Translation and accessibility flags alone don't exclude rotary/keyboard focus.
+    private void blockPanelFocus(boolean block) {
+        if (focusBlocked == block) return;
+        ViewGroup group = panel instanceof ViewGroup ? (ViewGroup) panel : null;
+        if (block) {
+            originalFocus = panel.getFocusable();
+            if (group != null) {
+                originalDescendants = group.getDescendantFocusability();
+                group.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            }
+            panel.setFocusable(NOT_FOCUSABLE);
+            if (panel.hasFocus()) panel.clearFocus();
+        } else {
+            if (group != null) group.setDescendantFocusability(originalDescendants);
+            panel.setFocusable(originalFocus);
+        }
+        focusBlocked = block;
+    }
+
     private void render(float value) {
         progress = value;
         lens.setVisibility(value == 0f ? VISIBLE : INVISIBLE);
+        blockPanelFocus(value < 1f);
         panel.setImportantForAccessibility(value == 1f ? originalAccess : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         if (value == 0f || value == 1f) {
             // Keep the folded panel laid out, but outside the touchable window.
@@ -299,6 +347,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     }
 
     private void release() {
+        pendingPanel = null;
         if (panel == null) return;
         removeCallbacks(timeout);
         cancel();
@@ -307,6 +356,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         panel.setTranslationX(originalX);
         panel.setClipBounds(originalClip);
         panel.setImportantForAccessibility(originalAccess);
+        blockPanelFocus(false);
         panel = null;
     }
 
