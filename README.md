@@ -2,17 +2,17 @@
 
 Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https://github.com/fangkampanat/google-maps-automotive-patches) for BYD head units. AE adds Pin + Meter for estimated battery charge in search, charging stops, destination details, and navigation.
 
-## Smart Search · รุ่นทดลอง aeron.11
+## Smart Search · รุ่นทดลอง aeron.12
 
-[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.11/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.11.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.11)
+[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.12/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.12.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.12)
 
 แก้กรอบดำที่ค้างหลังพับการ์ดค้นหาในโหมดแบ่งจอ เมื่อพับแล้วจะเหลือปุ่มแว่นขยาย และแตะแผนที่บริเวณเดิมได้
 
-หน้าแรกเริ่มด้วยปุ่มแว่นขยายขวาบน แตะเพื่อเปิดการ์ดค้นหาและรายการสถานที่ แตะแผนที่หรือรอ 5 วินาทีเพื่อพับกลับ
+หน้าแรกเริ่มด้วยปุ่มแว่นขยายใต้ปุ่ม EV หากเคยเลือกตำแหน่งไว้จะใช้ค่าเดิม แตะเพื่อเปิดการ์ดค้นหาและรายการสถานที่ แตะแผนที่หรือรอ 5 วินาทีเพื่อพับกลับ
 
-ไปที่ **AE · การค้นหาและแบตเตอรี่ → AE Smart Search** เพื่อเลือกหน้าตอนเปิดแอป ตำแหน่งปุ่ม 6 จุด ขนาด 3 ระดับ และภาพเคลื่อนไหว เลือกเวลาพับได้ 3, 5 หรือ 10 วินาที หรือปิดการพับอัตโนมัติ หากต้องการใช้การ์ดเดิมให้ปิด **ย่อช่องค้นหา**
+ไปที่ **AE · การค้นหาและแบตเตอรี่ → AE Smart Search** เพื่อเลือกหน้าตอนเปิดแอป ตำแหน่งใต้ EV หรือเหนือฟันเฟือง ตำแหน่งอิสระ 6 จุด ขนาดปุ่มอิสระ 3 ระดับ ตำแหน่งกล่องค้นหาอัตโนมัติหรือกำหนดฝั่งเอง และภาพเคลื่อนไหว เลือกเวลาพับได้ 3, 5 หรือ 10 วินาที หรือปิดการพับอัตโนมัติ หากต้องการใช้การ์ดเดิมให้ปิด **ย่อช่องค้นหา**
 
-Tap the top-right magnifier to open the search card. Tap the map or wait five seconds to fold it. Under **AE · Search & battery → AE Smart Search**, choose the startup view, button position, size, motion and timeout. Turn off Smart Search to restore the original card.
+Tap the magnifier (below EV by default) to open the search card. Tap the map or wait five seconds to fold it. Under **AE · Search & battery → AE Smart Search**, choose the startup view, button placement, card side, free button size, motion and timeout. Turn off Smart Search to restore the original card.
 
 ### Smart Card
 

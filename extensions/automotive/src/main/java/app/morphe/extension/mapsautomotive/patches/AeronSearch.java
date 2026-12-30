@@ -1,5 +1,7 @@
 package app.morphe.extension.mapsautomotive.patches;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.SharedPreferences;
@@ -26,17 +28,20 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     private final SharedPreferences prefs;
     private final AccessibilityManager accessibility;
     private final Lens lens;
+    private final AeronSearchLayout placement;
+    private final int listId;
+    private View suggestions;
+    private float originalY, originalAlpha, listAlpha, listY;
     private final int boxId, cardId, holderId, containerId, sceneId, gearId, inputId, editId, guidanceId;
-    private final int[] location = new int[2], origin = new int[2];
+    private final int[] location = new int[2];
     private final Rect hit = new Rect();
     private final Runnable timeout = this::onTimeout;
     private AeronSearchSettings settings;
     private View panel, box, gear, input, edit, guidance, pendingPanel;
     private boolean dirty = true, expanded, disposed;
-    private boolean focusBlocked;
+    private boolean focusBlocked, movingList;
     private int originalAccess, originalFocus, originalDescendants;
-    private float originalX, progress, pendingX;
-    private Rect originalClip;
+    private float originalX, progress, pendingX, pendingY, pendingAlpha;
     private ValueAnimator motion;
 
     static AeronSearch install(Activity activity) {
@@ -63,6 +68,8 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         accessibility = host.getSystemService(AccessibilityManager.class);
         boxId = id("main_suggested_destinations_search_box");
         cardId = id("main_suggested_destinations_card");
+        placement = new AeronSearchLayout(host, this);
+        listId = id("suggested_destinations_list");
         holderId = id("overlay_main_view_holder");
         containerId = id("main_maps_cards_container");
         sceneId = id("scene_card");
@@ -161,7 +168,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
                 release();
                 return;
             }
-            if (layout || panel == null) {
+            if (layout || panel == null || placement.barDrifted(gear)) {
                 View next = findPanel();
                 if (next == null) {
                     release();
@@ -171,22 +178,33 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
                     if (panel != null) release();
                     // Don't save a moving entrance offset as the card's resting position.
                     float offset = next.getTranslationX();
-                    if (offset != 0f && (pendingPanel != next || pendingX != offset)) {
+                    float vertical = next.getTranslationY();
+                    float alpha = next.getAlpha();
+                    if (alpha <= 0f) {
+                        pendingPanel = null;
+                        return;
+                    }
+                    if ((offset != 0f || vertical != 0f || alpha != 1f)
+                            && (pendingPanel != next || pendingX != offset || pendingY != vertical || pendingAlpha != alpha)) {
                         pendingPanel = next;
                         pendingX = offset;
+                        pendingY = vertical;
+                        pendingAlpha = alpha;
                         postInvalidateOnAnimation();
                         return;
                     }
                     pendingPanel = null;
                     panel = next;
                     originalX = offset;
-                    originalClip = panel.getClipBounds();
+                    originalY = vertical;
+                    originalAlpha = alpha;
                     originalAccess = panel.getImportantForAccessibility();
                     expanded = settings.startOpen;
-                    render(expanded ? 1f : 0f);
+                    progress = expanded ? 1f : 0f;
                     schedule();
                 }
-                if (panel != null) position();
+                position();
+                render(progress);
             }
             if (panel == null) return;
             if (!expanded && motion == null && panel.getTranslationX() != hiddenX()) render(0f);
@@ -198,40 +216,50 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     }
 
     private void position() {
-        getLocationInWindow(origin);
-        int w = getWidth(), h = getHeight(), margin = dp(14);
-        boolean right = settings.position < 3;
-        int slot = settings.position % 3;
-        int normal = dp(56), inset = normal + dp(10);
-        int top = margin, bottom = margin + (right ? 0 : dp(36));
-        if (shown(gear)) {
-            gear.getLocationInWindow(location);
-            int x = location[0] - origin[0], y = location[1] - origin[1];
-            int d = gear.getWidth();
-            if (d >= dp(40) && d <= dp(84)) normal = d;
-            if ((x + d / 2 > w / 2) == right) {
-                inset = (right ? w - x : x + d) + dp(10);
-                top = y + gear.getHeight() / 2;
-            } else {
-                inset = margin;
-            }
-        }
-        int size = Math.max(dp(48), normal + (settings.size - 1) * dp(10));
+        placement.place(panel, gear, settings);
         LayoutParams params = (LayoutParams) lens.getLayoutParams();
-        if (params.width != size) {
-            params.width = params.height = size;
+        if (params.width != placement.size) {
+            params.width = params.height = placement.size;
             lens.setLayoutParams(params);
         }
-        lens.compact(settings.size == 0 && size == dp(48));
-        int x = right ? w - inset - size : inset;
-        int y = slot == 0 ? Math.max(margin, top - size / 2) : slot == 1 ? (h - size) / 2 : h - bottom - size;
-        int[] chip = MapChip.inWindow(this);
-        if (chip != null && MapChip.onRight() == right && y + size + dp(8) > chip[0] - origin[1]
-                && y < chip[1] - origin[1] + dp(8)) {
-            y = slot == 0 ? chip[1] - origin[1] + dp(8) : chip[0] - origin[1] - dp(8) - size;
+        lens.compact(!placement.docked
+                && settings.size == 0 && placement.size == dp(48));
+        lens.setX(placement.x);
+        lens.setY(placement.y);
+        View list = listId == 0 ? null : panel.findViewById(listId);
+        if (list != suggestions) {
+            restoreList();
+            if (list != null && !AeronNavCard.holds(list, box)) suggestions = list;
         }
-        lens.setX(Math.max(0, Math.min(w - size, x)));
-        lens.setY(Math.max(0, Math.min(h - size, y)));
+    }
+
+    private void animateList(float value) {
+        if (suggestions == null) return;
+        if (value <= 0f || value >= 1f) {
+            resetListMotion();
+            return;
+        }
+        if (!movingList) {
+            if (suggestions.getAlpha() <= 0f) return;
+            movingList = true;
+            listY = suggestions.getTranslationY();
+            listAlpha = suggestions.getAlpha();
+        }
+        float t = Math.max(0f, (value - .18f) / .82f);
+        suggestions.setAlpha(listAlpha * FADE.getInterpolation(t));
+        suggestions.setTranslationY(listY + dp(9) * (1 - SLIDE.getInterpolation(t)));
+    }
+
+    private void resetListMotion() {
+        if (!movingList) return;
+        movingList = false;
+        suggestions.setTranslationY(listY);
+        suggestions.setAlpha(listAlpha);
+    }
+
+    private void restoreList() {
+        resetListMotion();
+        suggestions = null;
     }
 
     // Observe the down event only. Outside the lens the FrameLayout returns false and Maps
@@ -288,19 +316,27 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             render(end);
             return;
         }
-        motion = ValueAnimator.ofFloat(progress, end);
-        motion.setDuration(280L);
-        motion.setInterpolator(new PathInterpolator(.2f, .75f, .2f, 1f));
+        float start = progress;
+        motion = ValueAnimator.ofFloat(0f, 1f);
+        motion.setDuration(open ? 360L : 220L);
+        motion.setInterpolator(new android.view.animation.LinearInterpolator());
         motion.addUpdateListener(anim -> {
-            float value = (Float) anim.getAnimatedValue();
-            render(value);
-            if (anim.getCurrentPlayTime() >= anim.getDuration()) motion = null;
+            float t = (Float) anim.getAnimatedValue();
+            render(start + (end - start) * t);
+        });
+        motion.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (motion == animation) {
+                    motion = null;
+                    render(end);
+                }
+            }
         });
         motion.start();
     }
 
     private float hiddenX() {
-        return originalX + 2f * getRootView().getWidth() * (settings.position < 3 ? 1 : -1);
+        return originalX + 2f * getRootView().getWidth();
     }
 
     // Translation and accessibility flags alone don't exclude rotary/keyboard focus.
@@ -322,28 +358,31 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         focusBlocked = block;
     }
 
+    private static final PathInterpolator SLIDE = new PathInterpolator(.19f, .78f, .21f, 1f);
+    private static final PathInterpolator FADE = new PathInterpolator(.22f, .15f, .28f, 1f);
+
     private void render(float value) {
         progress = value;
-        lens.setVisibility(value == 0f ? VISIBLE : INVISIBLE);
+        boolean hidden = value == 0f;
+        float distance = 1f - SLIDE.getInterpolation(value);
+        float opacity = FADE.getInterpolation(Math.min(1f, value * 1.24f));
+        lens.setVisibility(value < .33f ? VISIBLE : INVISIBLE);
+        lens.setAlpha(Math.max(0f, 1f - value * 3.1f));
+        lens.setClickable(hidden);
+        lens.setFocusable(hidden);
         blockPanelFocus(value < 1f);
         panel.setImportantForAccessibility(value == 1f ? originalAccess : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        if (value == 0f || value == 1f) {
-            // Keep the folded panel laid out, but outside the touchable window.
-            panel.setTranslationX(value == 0f ? hiddenX() : originalX);
-            panel.setClipBounds(originalClip);
-            return;
-        }
-        int width = panel.getWidth();
-        int shift = Math.round(width * (1f - value)) * (settings.position < 3 ? 1 : -1);
-        panel.setTranslationX(originalX + shift);
-        panel.setClipBounds(new Rect(Math.max(0, -shift), 0, Math.min(width, width - shift), panel.getHeight()));
+        // Keep the folded surface out of hit testing. Preserve Maps' native clip.
+        panel.setTranslationX(hidden ? hiddenX() : placement.targetX + placement.slideX * distance);
+        panel.setTranslationY(placement.targetY + placement.slideY * distance);
+        panel.setAlpha(originalAlpha * opacity);
+        animateList(value);
     }
 
     private void cancel() {
-        if (motion != null) {
-            motion.cancel();
-            motion = null;
-        }
+        ValueAnimator current = motion;
+        motion = null;
+        if (current != null) current.cancel();
     }
 
     private void release() {
@@ -353,8 +392,11 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         cancel();
         expanded = false;
         lens.setVisibility(INVISIBLE);
+        placement.restore();
+        restoreList();
         panel.setTranslationX(originalX);
-        panel.setClipBounds(originalClip);
+        panel.setTranslationY(originalY);
+        panel.setAlpha(originalAlpha);
         panel.setImportantForAccessibility(originalAccess);
         blockPanelFocus(false);
         panel = null;
