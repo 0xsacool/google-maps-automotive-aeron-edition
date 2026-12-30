@@ -13,7 +13,9 @@ final class AeronSearchLayout {
     private final int[] origin = new int[2], at = new int[2];
     private final Rect bounds = new Rect(), rail = new Rect(), button = new Rect(), card = new Rect();
     private final Rect available = new Rect();
-    private View shiftedBar, observedBar;
+    private View shiftedBar, observedBar, observedEv;
+    private int gearX, gearY, evY;
+    private boolean evShown;
     private float appliedBarY, observedBarY;
     private boolean gearShown;
     boolean docked;
@@ -69,8 +71,16 @@ final class AeronSearchLayout {
 
     // Property animations and INVISIBLE changes need not trigger a layout pass.
     boolean barDrifted(View gear) {
-        return gearShown != visible(gear) || (observedBar != null
-                && (!visible(observedBar) || observedBar.getTranslationY() != observedBarY));
+        if (gearShown != visible(gear) || evShown != visible(observedEv)) return true;
+        if (!gearShown) return false;
+        if (observedBar != null && (!visible(observedBar)
+                || observedBar.getTranslationY() != observedBarY)) return true;
+        // A translated ancestor can move the whole rail without changing its own Y.
+        gear.getLocationInWindow(at);
+        if (at[0] != gearX || at[1] != gearY) return true;
+        if (!evShown) return false;
+        observedEv.getLocationInWindow(at);
+        return at[1] != evY;
     }
 
     void restore() {
@@ -79,6 +89,8 @@ final class AeronSearchLayout {
         }
         shiftedBar = null;
         observedBar = null;
+        observedEv = null;
+        evShown = false;
         gearShown = false;
     }
 
@@ -91,8 +103,10 @@ final class AeronSearchLayout {
         return ancestor instanceof ViewGroup && visible((View) ancestor) ? (ViewGroup) ancestor : null;
     }
 
-    boolean startupReady(View gear) {
-        if (evId == 0 || !visible(gear)) return false;
+    boolean startupReady(View gear, int position) {
+        if (!visible(gear)) return false;
+        if (position < AeronSearchSettings.BELOW_EV) return true;
+        if (evId == 0) return false;
         ViewGroup column = columnOf(gear);
         return column != null && visible(column.findViewById(evId));
     }
@@ -120,6 +134,7 @@ final class AeronSearchLayout {
         }
         // Respect optional buttons and vertical gaps even when EV filters are unavailable.
         View ev = evId == 0 ? null : column.findViewById(evId);
+        observedEv = ev;
         boolean gearFirst = true;
         int bottom = rail.bottom;
         if (visible(ev)) {
@@ -193,6 +208,17 @@ final class AeronSearchLayout {
         button.offset(-at[0], -at[1]);
         if (!button.isEmpty()) bounds.intersect(button);
         docked = toolbar(gear, settings);
+        // Snapshot only after the optional shift for the above-settings slot.
+        if (gearShown) {
+            gear.getLocationInWindow(at);
+            gearX = at[0];
+            gearY = at[1];
+        }
+        evShown = visible(observedEv);
+        if (evShown) {
+            observedEv.getLocationInWindow(at);
+            evY = at[1];
+        }
         int pos = settings.position;
         if (!docked) {
             if (pos >= AeronSearchSettings.BELOW_EV) {

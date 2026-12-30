@@ -62,6 +62,7 @@ final class AeronSearchSettings {
     }
 
     private static void show(Activity host, boolean thai) {
+        if (host.isFinishing() || host.isDestroyed()) return;
         SharedPreferences prefs = host.getSharedPreferences(FILE, 0);
         String[] titles = thai
                 ? new String[]{"ย่อช่องค้นหา", "เมื่อเปิดแอป", "พับเมื่อว่าง", "ตำแหน่งปุ่มค้นหา", "ขนาดปุ่มอิสระ", "ภาพเคลื่อนไหว", "ตำแหน่งกล่องค้นหา", "คืนค่าเริ่มต้น"}
@@ -70,6 +71,7 @@ final class AeronSearchSettings {
         String[] rows = titles.clone();
         for (int i = 0; i < KEYS.length; i++) rows[i] += "  ·  " + options[i][index(prefs, i)];
         new M3.Builder(host).setTitle("AE Smart Search").setItems(rows, (dialog, key) -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
             if (key == POSITION) {
                 pickPosition(host, thai, prefs);
                 return;
@@ -88,10 +90,16 @@ final class AeronSearchSettings {
                         choice.dismiss();
                         show(host, thai);
                     }).setNegativeButton(thai ? "กลับ" : "Back", (d, i) -> show(host, thai)).show();
+        }).setNeutralButton(thai ? "บันทึกวินิจฉัย" : "Diagnostics", (d, i) -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
+            new M3.Builder(host).setTitle("AE Smart Search · 15")
+                    .setMessage(AeronSearch.diagnostics(thai))
+                    .setNegativeButton(thai ? "กลับ" : "Back", (back, j) -> show(host, thai)).show();
         }).setNegativeButton(thai ? "ปิดหน้าต่าง" : "Close", null).show();
     }
 
     private static void pickPosition(Activity host, boolean thai, SharedPreferences prefs) {
+        if (host.isFinishing() || host.isDestroyed()) return;
         M3.Builder builder = new M3.Builder(host);
         Context theme = builder.getContext();
         M3.Colors colors = builder.colors();
@@ -125,6 +133,7 @@ final class AeronSearchSettings {
         builder.setTitle(thai ? "ตำแหน่งปุ่มค้นหา" : "Search button")
                 .setView(row)
                 .setNeutralButton(thai ? "ตำแหน่งอื่น" : "Other positions", (d, i) -> {
+                    if (host.isFinishing() || host.isDestroyed()) return;
                     String[] free = java.util.Arrays.copyOf(labels, BELOW_EV);
                     new M3.Builder(host).setTitle(thai ? "ตำแหน่งอื่น" : "Other positions")
                             .setSingleChoiceItems(free, choice[0] < BELOW_EV ? choice[0] : -1, (dialog, pos) -> {
@@ -170,6 +179,7 @@ final class AeronSearchSettings {
         }
 
         @Override protected void onDraw(Canvas canvas) {
+            if (getHeight() <= 0 || getWidth() <= 0) return;
             float unit = getHeight() / 132f;
             canvas.scale(unit, unit);
             float w = getWidth() / unit;
