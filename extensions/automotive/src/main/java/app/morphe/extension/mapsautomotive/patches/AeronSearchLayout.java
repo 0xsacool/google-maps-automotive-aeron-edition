@@ -82,6 +82,21 @@ final class AeronSearchLayout {
         gearShown = false;
     }
 
+    private ViewGroup columnOf(View gear) {
+        if (barId == 0) return null;
+        Object ancestor = gear.getParent();
+        while (ancestor instanceof View && ((View) ancestor).getId() != barId) {
+            ancestor = ((View) ancestor).getParent();
+        }
+        return ancestor instanceof ViewGroup && visible((View) ancestor) ? (ViewGroup) ancestor : null;
+    }
+
+    boolean startupReady(View gear) {
+        if (evId == 0 || !visible(gear)) return false;
+        ViewGroup column = columnOf(gear);
+        return column != null && visible(column.findViewById(evId));
+    }
+
     private boolean toolbar(View gear, AeronSearchSettings settings) {
         restore();
         rail.setEmpty();
@@ -93,14 +108,8 @@ final class AeronSearchLayout {
             rail.setEmpty();
             return false;
         }
-        if (barId == 0) return false;
-        Object ancestor = gear.getParent();
-        while (ancestor instanceof View && ((View) ancestor).getId() != barId) {
-            ancestor = ((View) ancestor).getParent();
-        }
-        if (!(ancestor instanceof ViewGroup)) return false;
-        ViewGroup column = (ViewGroup) ancestor;
-        if (!visible(column) || column.getWidth() > diameter * 2) return false;
+        ViewGroup column = columnOf(gear);
+        if (column == null || column.getWidth() > diameter * 2) return false;
         observedBar = column;
         observedBarY = column.getTranslationY();
         int gap = dp(8);
@@ -191,6 +200,7 @@ final class AeronSearchLayout {
             }
             freeButton(pos, settings.size);
         }
+        if (panel == null) return; // The toolbar can be ready before the home card.
         boolean right = settings.panelSide == 0 ? x + size / 2 >= bounds.centerX() : settings.panelSide == 1;
         int slot = docked ? (y == rail.top ? 0 : 1) : pos % 3;
         limits(panel);
