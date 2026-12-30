@@ -45,7 +45,9 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     private float originalX, progress, pendingX, pendingY, pendingAlpha;
     private ValueAnimator motion;
     private final Runnable startupTimeout = this::finishStartup;
-    private boolean startup = true, waiting;
+    private boolean startup = true, waiting, keepFolded, wasGuiding;
+    private final Runnable retryHome = this::retryHome;
+    private View route, place;
     private long openUntil;
     private View startupScene;
     private final int routeId, placeId;
@@ -155,9 +157,57 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         return focus != null && focus.onCheckIsTextEditor();
     }
 
-    // Only bridge the first home load. Never attach to or move another Maps scene.
+    // Maps can retain a hidden copy during a scene change. Only walk the tree
+    // when the first match is stale. Our own folded panel is transparent by design.
+    private boolean usableBox(View candidate) {
+        if (!shown(candidate)) return false;
+        for (View v = candidate; v != null && v != root; ) {
+            if (v != panel && v.getAlpha() <= 0f) return false;
+            v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        }
+        return true;
+    }
+
+    private View visibleBox(View v) {
+        if (v == this || v.getVisibility() != VISIBLE) return null;
+        if (v.getId() == boxId && usableBox(v)) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                View found = visibleBox(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private View homeBox() {
+        View first = find(boxId);
+        if (first == null || usableBox(first)) return first;
+        View active = visibleBox(root);
+        return active != null ? active : first;
+    }
+
+    // Keep a user fold across a short gap in the native home hierarchy. Never
+    // carry the old card, its animation or a pending click into the next scene.
+    private void rebindHome() {
+        boolean folded = !expanded;
+        release();
+        startup = true;
+        keepFolded = folded;
+        startupScene = find(sceneId);
+    }
+
+    private void retryHome() {
+        if (!waiting || disposed) return;
+        dirty = true;
+        postInvalidateOnAnimation();
+        postDelayed(retryHome, 250L);
+    }
+
+    // Bridge the first load and the return from navigation, with a bounded retry.
     private void awaitHome(boolean layout) {
-        if (!startup || settings.startOpen) return;
+        if (!startup || (settings.startOpen && !keepFolded)) return;
         if (!layout && waiting && !placement.barDrifted(gear)) return;
         if (!placement.startupReady(gear)) {
             if (waiting) finishStartup();
@@ -167,6 +217,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
         if (!waiting) {
             waiting = true;
             postDelayed(startupTimeout, 10000L);
+            postDelayed(retryHome, 250L);
         }
         lens.theme(ColorScheme.nightColors(host));
         lens.setAlpha(1f);
@@ -188,11 +239,13 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
 
     private void finishStartup() {
         startup = false;
+        keepFolded = false;
         startupScene = null;
         openUntil = 0L;
         if (!waiting) return;
         waiting = false;
         removeCallbacks(startupTimeout);
+        removeCallbacks(retryHome);
         // Keep any in-flight touch on the same lens when binding the card.
         if (panel == null) {
             lens.setVisibility(INVISIBLE);
@@ -209,24 +262,35 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             }
             if (getWidth() == 0 || getHeight() == 0) return;
             if (waiting && !hasWindowFocus()) openUntil = 0L;
-            boolean layout = dirty;
+            // A visibility change need not dispatch another global layout.
+            boolean layout = dirty || (wasGuiding && !shown(guidance))
+                    || (panel != null && !shown(box));
             if (layout) {
                 dirty = false;
-                box = find(boxId);
+                box = homeBox();
                 input = find(inputId);
                 edit = find(editId);
                 guidance = find(guidanceId);
                 gear = find(gearId);
-                if (startup) {
-                    startupScene = find(sceneId);
-                    if (shown(find(routeId)) || shown(find(placeId))) finishStartup();
-                }
+                route = find(routeId);
+                place = find(placeId);
+                if (startup || wasGuiding) startupScene = find(sceneId);
             }
-            if (shown(input) || shown(edit) || shown(guidance) || editing()) {
+            if (shown(guidance)) {
+                release();
+                wasGuiding = true;
+                return;
+            }
+            if (wasGuiding) {
+                wasGuiding = false;
+                startup = true;
+            }
+            if (shown(input) || shown(edit) || editing() || shown(route) || shown(place)) {
                 release();
                 return;
             }
             if (!shown(box)) {
+                if (panel != null) rebindHome();
                 if (startup && (!shown(startupScene) || (box != null && AeronNavCard.holds(startupScene, box)))) {
                     awaitHome(layout);
                 } else {
@@ -238,11 +302,15 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             if (layout || panel == null || placement.barDrifted(gear)) {
                 View next = findPanel();
                 if (next == null) {
-                    release();
+                    // A scene can lose its measured height for one pass during
+                    // teardown. Leave full-screen or unrelated cards untouched.
+                    if (panel != null && !shown(panel)) rebindHome();
+                    if (startup && keepFolded && !shown(startupScene)) awaitHome(layout);
+                    else release();
                     return;
                 }
                 if (panel != next) {
-                    if (panel != null) release();
+                    if (panel != null) rebindHome();
                     // Don't save a moving entrance offset as the card's resting position.
                     float offset = next.getTranslationX();
                     float vertical = next.getTranslationY();
@@ -265,12 +333,12 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
                     pendingPanel = null;
                     openAfterBind = waiting && openUntil > SystemClock.uptimeMillis() && hasWindowFocus();
                     panel = next;
+                    expanded = settings.startOpen && !keepFolded;
                     finishStartup();
                     originalX = offset;
                     originalY = vertical;
                     originalAlpha = alpha;
                     originalAccess = panel.getImportantForAccessibility();
-                    expanded = settings.startOpen;
                     progress = expanded ? 1f : 0f;
                     schedule();
                 }
@@ -279,7 +347,8 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
                 if (openAfterBind) change(true);
             }
             if (panel == null) return;
-            if (!expanded && motion == null && panel.getTranslationX() != hiddenX()) render(0f);
+            if (!expanded && motion == null && (panel.getTranslationX() != hiddenX()
+                    || lens.getVisibility() != VISIBLE || lens.getAlpha() != 1f)) render(0f);
             if (!expanded) lens.theme(ColorScheme.nightColors(host));
         } catch (Throwable error) {
             dispose();
@@ -460,6 +529,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     }
 
     private void release() {
+        wasGuiding = false;
         finishStartup();
         pendingPanel = null;
         if (panel == null) return;
