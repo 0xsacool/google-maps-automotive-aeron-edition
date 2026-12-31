@@ -334,7 +334,7 @@ public final class BatteryIcon {
             content.setPadding(px(24), px(8), px(24), px(8));
             root = new ScrollView(themed);
             root.addView(content);
-            AeronSearchSettings.add(host, content, colors, language.isThai());
+            AeronSearchSettings.add(host, content, colors, language);
 
             TextView label = M3.label(themed, colors, language.choose("Battery on arrival", "แบตเมื่อไปถึง", "Batería al llegar"));
             label.setPadding(0, 0, 0, px(8));

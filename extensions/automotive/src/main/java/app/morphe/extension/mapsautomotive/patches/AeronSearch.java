@@ -65,9 +65,9 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
     private View startupScene;
     private final int routeId, placeId;
 
-    static String diagnostics(boolean thai) {
-        if (events.isEmpty()) return thai ? "ยังไม่มีเหตุการณ์" : "No events yet";
-        StringBuilder text = new StringBuilder(thai ? "เหตุการณ์ล่าสุดอยู่ด้านบน" : "Newest events first");
+    static String diagnostics(AppLanguage.Language language) {
+        if (events.isEmpty()) return language.choose("No events yet", "ยังไม่มีเหตุการณ์", "Aún no hay eventos");
+        StringBuilder text = new StringBuilder(language.choose("Newest events first", "เหตุการณ์ล่าสุดอยู่ด้านบน", "Eventos más recientes primero"));
         for (String line : events) text.append('\n').append(line);
         return text.toString();
     }
@@ -749,7 +749,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
 
         Lens(Activity host) {
             super(host);
-            setContentDescription(UiDensityPatch.isThai(host) ? "เปิดการค้นหา" : "Open search");
+            setContentDescription(UiDensityPatch.language(host).choose("Open search", "เปิดการค้นหา", "Abrir búsqueda"));
             setElevation(4 * getResources().getDisplayMetrics().density);
             setFocusable(true);
             stroke.setStyle(Paint.Style.STROKE);

@@ -31,6 +31,17 @@ final class AeronSearchSettings {
             {"เล็ก", "ปกติ", "ใหญ่"}, {"ปิด", "เปิด"}, {"อัตโนมัติ", "ตรึงขวา", "ตรึงซ้าย"}
     };
 
+    private static final String[][] ES = {
+            {"Desactivado", "Activado"}, {"Lupa", "Tarjeta de búsqueda"}, {"3 s", "5 s", "10 s", "Nunca"},
+            {"Arriba a la derecha", "Centro a la derecha", "Abajo a la derecha", "Arriba a la izquierda",
+                    "Centro a la izquierda", "Abajo a la izquierda", "Debajo de EV", "Encima de Ajustes"},
+            {"Pequeño", "Normal", "Grande"}, {"Desactivado", "Activado"}, {"Automático", "Fija a la derecha", "Fija a la izquierda"}
+    };
+
+    private static String[][] options(AppLanguage.Language language) {
+        return language.isThai() ? TH : language.isSpanish() ? ES : EN;
+    }
+
     final boolean enabled, startOpen, motion;
     final int delayMs, position, size, panelSide;
 
@@ -49,31 +60,33 @@ final class AeronSearchSettings {
         return value >= 0 && value < EN[key].length ? value : DEFAULTS[key];
     }
 
-    static void add(Activity host, LinearLayout content, M3.Colors colors, boolean thai) {
+    static void add(Activity host, LinearLayout content, M3.Colors colors, AppLanguage.Language language) {
         TextView row = M3.text(content.getContext(), 18, colors.onSurface, true);
-        row.setText(thai ? "AE Smart Search  ·  ตั้งค่าการค้นหา  ›" : "AE Smart Search  ›");
+        row.setText(language.choose("AE Smart Search  ›", "AE Smart Search  ·  ตั้งค่าการค้นหา  ›", "AE Smart Search  ·  Configurar búsqueda  ›"));
         int gap = Math.round(16 * content.getResources().getDisplayMetrics().density);
         row.setPadding(0, gap, 0, gap);
         M3.selectable(row, colors);
-        row.setOnClickListener(v -> show(host, thai));
+        row.setOnClickListener(v -> show(host, language));
         content.addView(row);
         content.addView(M3.divider(content.getContext(), colors),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, gap / 16)));
     }
 
-    private static void show(Activity host, boolean thai) {
+    private static void show(Activity host, AppLanguage.Language language) {
         if (host.isFinishing() || host.isDestroyed()) return;
         SharedPreferences prefs = host.getSharedPreferences(FILE, 0);
-        String[] titles = thai
-                ? new String[]{"ย่อช่องค้นหา", "เมื่อเปิดแอป", "พับเมื่อว่าง", "ตำแหน่งปุ่มค้นหา", "ขนาดปุ่มอิสระ", "ภาพเคลื่อนไหว", "ตำแหน่งกล่องค้นหา", "คืนค่าเริ่มต้น"}
-                : new String[]{"Smart Search", "Start with", "Fold after", "Search button", "Free button size", "Motion", "Search card position", "Reset search defaults"};
-        String[][] options = thai ? TH : EN;
+        String[] titles = language.choose(
+                new String[]{"Smart Search", "Start with", "Fold after", "Search button", "Free button size", "Motion", "Search card position", "Reset search defaults"},
+                new String[]{"ย่อช่องค้นหา", "เมื่อเปิดแอป", "พับเมื่อว่าง", "ตำแหน่งปุ่มค้นหา", "ขนาดปุ่มอิสระ", "ภาพเคลื่อนไหว", "ตำแหน่งกล่องค้นหา", "คืนค่าเริ่มต้น"},
+                new String[]{"Búsqueda inteligente", "Mostrar al inicio", "Plegar tras", "Botón de búsqueda",
+                        "Tamaño del botón libre", "Animación", "Posición de la tarjeta", "Restablecer la búsqueda"});
+        String[][] options = options(language);
         String[] rows = titles.clone();
         for (int i = 0; i < KEYS.length; i++) rows[i] += "  ·  " + options[i][index(prefs, i)];
         new M3.Builder(host).setTitle("AE Smart Search").setItems(rows, (dialog, key) -> {
             if (host.isFinishing() || host.isDestroyed()) return;
             if (key == POSITION) {
-                pickPosition(host, thai, prefs);
+                pickPosition(host, language, prefs);
                 return;
             }
             if (key == KEYS.length) {
@@ -81,24 +94,24 @@ final class AeronSearchSettings {
                 SharedPreferences.Editor editor = prefs.edit();
                 for (int i = 0; i < KEYS.length; i++) editor.putInt(KEYS[i], DEFAULTS[i]);
                 editor.apply();
-                show(host, thai);
+                show(host, language);
                 return;
             }
             new M3.Builder(host).setTitle(titles[key])
                     .setSingleChoiceItems(options[key], index(prefs, key), (choice, value) -> {
                         prefs.edit().putInt(KEYS[key], value).apply();
                         choice.dismiss();
-                        show(host, thai);
-                    }).setNegativeButton(thai ? "กลับ" : "Back", (d, i) -> show(host, thai)).show();
-        }).setNeutralButton(thai ? "บันทึกวินิจฉัย" : "Diagnostics", (d, i) -> {
+                        show(host, language);
+                    }).setNegativeButton(language.choose("Back", "กลับ", "Volver"), (d, i) -> show(host, language)).show();
+        }).setNeutralButton(language.choose("Diagnostics", "บันทึกวินิจฉัย", "Diagnóstico"), (d, i) -> {
             if (host.isFinishing() || host.isDestroyed()) return;
             new M3.Builder(host).setTitle("AE Smart Search · 17")
-                    .setMessage(AeronSearch.diagnostics(thai))
-                    .setNegativeButton(thai ? "กลับ" : "Back", (back, j) -> show(host, thai)).show();
-        }).setNegativeButton(thai ? "ปิดหน้าต่าง" : "Close", null).show();
+                    .setMessage(AeronSearch.diagnostics(language))
+                    .setNegativeButton(language.choose("Back", "กลับ", "Volver"), (back, j) -> show(host, language)).show();
+        }).setNegativeButton(language.choose("Close", "ปิดหน้าต่าง", "Cerrar"), null).show();
     }
 
-    private static void pickPosition(Activity host, boolean thai, SharedPreferences prefs) {
+    private static void pickPosition(Activity host, AppLanguage.Language language, SharedPreferences prefs) {
         if (host.isFinishing() || host.isDestroyed()) return;
         M3.Builder builder = new M3.Builder(host);
         Context theme = builder.getContext();
@@ -108,7 +121,7 @@ final class AeronSearchSettings {
         int gap = Math.round(dp * 6);
         row.setPadding(gap * 2, gap, gap * 2, gap);
         int[] choice = {index(prefs, POSITION)};
-        String[] labels = (thai ? TH : EN)[POSITION];
+        String[] labels = options(language)[POSITION];
         for (int position : new int[]{BELOW_EV, ABOVE_GEAR}) {
             LinearLayout tile = new LinearLayout(theme);
             tile.setOrientation(LinearLayout.VERTICAL);
@@ -130,22 +143,22 @@ final class AeronSearchSettings {
             });
         }
         mark(row, labels, choice[0], colors, dp);
-        builder.setTitle(thai ? "ตำแหน่งปุ่มค้นหา" : "Search button")
+        builder.setTitle(language.choose("Search button", "ตำแหน่งปุ่มค้นหา", "Botón de búsqueda"))
                 .setView(row)
-                .setNeutralButton(thai ? "ตำแหน่งอื่น" : "Other positions", (d, i) -> {
+                .setNeutralButton(language.choose("Other positions", "ตำแหน่งอื่น", "Otras posiciones"), (d, i) -> {
                     if (host.isFinishing() || host.isDestroyed()) return;
                     String[] free = java.util.Arrays.copyOf(labels, BELOW_EV);
-                    new M3.Builder(host).setTitle(thai ? "ตำแหน่งอื่น" : "Other positions")
+                    new M3.Builder(host).setTitle(language.choose("Other positions", "ตำแหน่งอื่น", "Otras posiciones"))
                             .setSingleChoiceItems(free, choice[0] < BELOW_EV ? choice[0] : -1, (dialog, pos) -> {
                                 prefs.edit().putInt(KEYS[POSITION], pos).apply();
                                 dialog.dismiss();
-                                show(host, thai);
-                            }).setNegativeButton(thai ? "กลับ" : "Back", (dialog, j) -> pickPosition(host, thai, prefs)).show();
+                                show(host, language);
+                            }).setNegativeButton(language.choose("Back", "กลับ", "Volver"), (dialog, j) -> pickPosition(host, language, prefs)).show();
                 })
-                .setNegativeButton(thai ? "ยกเลิก" : "Cancel", (d, i) -> show(host, thai))
-                .setPositiveButton(thai ? "ใช้ตำแหน่งนี้" : "Apply", (d, i) -> {
+                .setNegativeButton(language.choose("Cancel", "ยกเลิก", "Cancelar"), (d, i) -> show(host, language))
+                .setPositiveButton(language.choose("Apply", "ใช้ตำแหน่งนี้", "Aplicar"), (d, i) -> {
                     prefs.edit().putInt(KEYS[POSITION], choice[0]).apply();
-                    show(host, thai);
+                    show(host, language);
                 }).show();
     }
 
