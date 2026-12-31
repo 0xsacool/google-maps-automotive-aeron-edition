@@ -65,7 +65,7 @@ private val batteryIconLogger = Logger.getLogger("app.morphe.patches.mapsautomot
 val batteryIconPatch = bytecodePatch(
     name = "Battery icon",
     description = "Shows the battery on arrival and at chargers with a pin, percentage and charge meter (guidance card, stops, search " +
-        "results). On BYD the map also shows the car's speed and battery in a bottom corner. A Battery icon row in " +
+        "results). On BYD the map also shows the car's speed, battery and available hybrid fuel level in a bottom corner. A Battery icon row in " +
         "Settings switches back to Maps' icon, moves the speed and battery to the top or turns them off.",
     default = true,
 ) {
