@@ -84,7 +84,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             return;
         }
         nextLog = now + 200L;
-        ReportLog.i(TAG, "AE15 " + phase.name() + " " + reason + " skipped=" + skippedLogs);
+        ReportLog.i(TAG, "AE17 " + phase.name() + " " + reason + " skipped=" + skippedLogs);
         skippedLogs = 0;
     }
 
@@ -164,6 +164,23 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
 
     void layoutChanged() {
         dirty = true;
+    }
+
+    // The lens and home card are translated, so layout bounds alone miss them.
+    static void occupied(Activity activity, java.util.List<Rect> areas) {
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (!(child instanceof AeronSearch) || !child.isShown()) continue;
+            AeronSearch search = (AeronSearch) child;
+            for (View item : new View[]{search.lens, search.panel}) {
+                if (!shown(item) || item.getAlpha() == 0f) continue;
+                int[] at = new int[2];
+                item.getLocationInWindow(at);
+                areas.add(new Rect(at[0], at[1], at[0] + item.getWidth(), at[1] + item.getHeight()));
+            }
+        }
     }
 
     private static boolean shown(View v) {

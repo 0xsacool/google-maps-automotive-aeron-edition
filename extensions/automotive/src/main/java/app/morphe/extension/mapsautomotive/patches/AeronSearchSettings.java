@@ -92,7 +92,7 @@ final class AeronSearchSettings {
                     }).setNegativeButton(thai ? "กลับ" : "Back", (d, i) -> show(host, thai)).show();
         }).setNeutralButton(thai ? "บันทึกวินิจฉัย" : "Diagnostics", (d, i) -> {
             if (host.isFinishing() || host.isDestroyed()) return;
-            new M3.Builder(host).setTitle("AE Smart Search · 15")
+            new M3.Builder(host).setTitle("AE Smart Search · 17")
                     .setMessage(AeronSearch.diagnostics(thai))
                     .setNegativeButton(thai ? "กลับ" : "Back", (back, j) -> show(host, thai)).show();
         }).setNegativeButton(thai ? "ปิดหน้าต่าง" : "Close", null).show();

@@ -109,7 +109,7 @@ final class AeronBatteryUi {
     /** Accessibility text for {@link MapChip} (preserves Thai/English phrasing with or without speed). */
     static String chipContentDescription(int speed, int percent, MapsUnits.Shown units) {
         int shownPercent = clampSoc(percent);
-        boolean thai = units.thai;
+        boolean thai = units.language.isThai();
         if (speed >= 0) {
             return thai
                     ? "ความเร็ว " + speed + " " + units.speed + " แบต " + shownPercent + "%"
