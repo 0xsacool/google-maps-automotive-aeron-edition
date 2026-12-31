@@ -4,6 +4,8 @@ Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https
 
 ## AERON 0.3.2-aeron.17
 
+[ดาวน์โหลด APK รุ่น .17](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.2-aeron.17/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.2-aeron.17.apk) · [รายละเอียดและไฟล์ MPP](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.2-aeron.17)
+
 รวม [รุ่นต้นทาง v0.3.2](https://github.com/fangkampanat/google-maps-automotive-patches/releases/tag/v0.3.2) เข้ากับ AERON.16 บน Google Maps 26.11.300005.E สำหรับ Android 10 ขึ้นไป
 
 - เปิด **Settings → Music card** และให้สิทธิ์อ่านข้อมูลเพลงเมื่อต้องการใช้ การ์ดเพลงปิดไว้ตามค่าเริ่มต้นและแสดงเมื่อ Maps เต็มจอ
@@ -13,7 +15,7 @@ Aeron Edition (AE) is a community fork of [Google Maps Automotive Patches](https
 
 ## Smart Search · ประวัติรุ่น aeron.15
 
-[ดาวน์โหลด APK ตัวเต็ม](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/download/v0.3.0-aeron.15/Google-Maps-Automotive-26.11.300005.E-AERON-0.3.0-aeron.15.apk) · [รายละเอียดรุ่นและไฟล์สำหรับแพตช์เอง](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.15)
+[รายละเอียดรุ่น .15](https://github.com/0xsacool/google-maps-automotive-aeron-edition/releases/tag/v0.3.0-aeron.15)
 
 ปรับการคืนปุ่มแว่นขยายเมื่อเปิด Maps และหลังจบนำทาง หาก Maps สร้างการ์ดค้นหาใหม่ แอปจะจำว่าการ์ดเปิดหรือพับอยู่ และจะไม่พับอัตโนมัติขณะเลื่อนรายการ
 
