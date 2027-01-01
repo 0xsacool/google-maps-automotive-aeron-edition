@@ -105,7 +105,7 @@ final class AeronSearchSettings {
                     }).setNegativeButton(language.choose("Back", "กลับ", "Volver"), (d, i) -> show(host, language)).show();
         }).setNeutralButton(language.choose("Diagnostics", "บันทึกวินิจฉัย", "Diagnóstico"), (d, i) -> {
             if (host.isFinishing() || host.isDestroyed()) return;
-            new M3.Builder(host).setTitle("AE Smart Search · 17")
+            new M3.Builder(host).setTitle("AE Smart Search · 18")
                     .setMessage(AeronSearch.diagnostics(language))
                     .setNegativeButton(language.choose("Back", "กลับ", "Volver"), (back, j) -> show(host, language)).show();
         }).setNegativeButton(language.choose("Close", "ปิดหน้าต่าง", "Cerrar"), null).show();

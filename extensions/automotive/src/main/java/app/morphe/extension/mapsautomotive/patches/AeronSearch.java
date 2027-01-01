@@ -84,7 +84,7 @@ final class AeronSearch extends FrameLayout implements SharedPreferences.OnShare
             return;
         }
         nextLog = now + 200L;
-        ReportLog.i(TAG, "AE17 " + phase.name() + " " + reason + " skipped=" + skippedLogs);
+        ReportLog.i(TAG, "AE18 " + phase.name() + " " + reason + " skipped=" + skippedLogs);
         skippedLogs = 0;
     }
 
